@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +25,9 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
-          "$SDKMANAGER" "platforms;android-37" "platforms;android-36"
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]; then
+            "$SDKMANAGER" "platforms;android-36"
+          fi
       - uses: gradle/actions/setup-gradle@v4
       - name: Build temporary signed APK
         shell: bash

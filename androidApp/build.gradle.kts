@@ -7,11 +7,11 @@ plugins {
 
 android {
     namespace = "com.github.terrakok.wikwok.androidApp"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 23
-        targetSdk = 37
+        targetSdk = 36
 
         applicationId = "com.fftb.app"
         versionCode = 1
