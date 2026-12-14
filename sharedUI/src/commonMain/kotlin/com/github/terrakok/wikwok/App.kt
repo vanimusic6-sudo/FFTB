@@ -58,6 +58,7 @@ import com.github.terrakok.wikwok.theme.AppTheme
 import com.github.terrakok.wikwok.ui.LikedArticlesScreen
 import com.github.terrakok.wikwok.ui.WikipediaScreen
 import com.github.terrakok.wikwok.ui.StudyScreen
+import com.github.terrakok.wikwok.ui.ArticleSearchScreen
 import com.russhwolf.settings.Settings
 import io.github.xxfast.kstore.KStore
 import kotlinx.coroutines.launch
@@ -155,6 +156,9 @@ fun App(
                             },
                             onOpenDiscussion = { article ->
                                 if (backStack.lastOrNull() == MainDestination) backStack.add(DiscussionDestination(article))
+                            },
+                            onSearch = { code ->
+                                if (backStack.lastOrNull() == MainDestination) backStack.add(SearchDestination(code))
                             }
                         )
                     }
@@ -169,8 +173,18 @@ fun App(
                             },
                             onOpenDiscussion = { article ->
                                 if (backStack.lastOrNull() == LikedArticlesDestination) backStack.add(DiscussionDestination(article))
+                            },
+                            onSearch = { code ->
+                                if (backStack.lastOrNull() == LikedArticlesDestination) backStack.add(SearchDestination(code))
                             }
                         )
+                    }
+                    entry<SearchDestination> { destination ->
+                        ArticleSearchScreen(destination.languageCode, onBack = {
+                            if (backStack.lastOrNull() == destination) backStack.removeLastOrNull()
+                        }, onOpen = { article ->
+                            if (backStack.lastOrNull() == destination) backStack.add(ArticleDestination(article))
+                        })
                     }
                     entry<DiscussionDestination> { destination ->
                         DiscussionScreen(destination.article, onBack = {
@@ -193,6 +207,7 @@ private fun FeedHub(
     active: Boolean,
     onOpenArticle: (WikipediaArticle) -> Unit,
     onOpenDiscussion: (WikipediaArticle) -> Unit,
+    onSearch: (String) -> Unit,
     initiallySaved: Boolean = false
 ) {
     var tab by rememberSaveable { mutableIntStateOf(if (initiallySaved) 2 else 0) }
@@ -225,7 +240,7 @@ private fun FeedHub(
                         2 -> LikedArticlesScreen(onOpenArticle = { if (active && tab == 2) onOpenArticle(it) },
                             onOpenDiscussion = { if (active && tab == 2) onOpenDiscussion(it) })
                         1 -> StudyScreen()
-                        else -> WikipediaScreen(active = active && tab == 0,
+                        else -> WikipediaScreen(active = active && tab == 0, onSearch = { if (active && tab == 0) onSearch(it) },
                             onOpenArticle = { if (active && tab == 0) onOpenArticle(it) },
                             onOpenDiscussion = { if (active && tab == 0) onOpenDiscussion(it) })
                     }
@@ -296,6 +311,10 @@ private fun FeedTab(label: String, icon: androidx.compose.ui.graphics.vector.Ima
 }
 
 @Serializable
+@SerialName("search")
+internal data class SearchDestination(val languageCode: String) : NavKey
+
+@Serializable
 @SerialName("discussion")
 internal data class DiscussionDestination(val article: WikipediaArticle) : NavKey
 
@@ -318,6 +337,7 @@ private val navSerializationConfig = SavedStateConfiguration {
             subclass(LikedArticlesDestination::class, LikedArticlesDestination.serializer())
             subclass(ArticleDestination::class, ArticleDestination.serializer())
             subclass(DiscussionDestination::class, DiscussionDestination.serializer())
+            subclass(SearchDestination::class, SearchDestination.serializer())
         }
     }
 }

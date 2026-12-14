@@ -33,19 +33,25 @@ class WikipediaViewModel(
     private val creditedViews = mutableSetOf<String>()
     private var currentIndex = 0
     private var automaticRetries = 0
+    private var cacheWrite: Job? = null
 
     init {
         restoreFeed(_selectedLanguage.value)
         loadMoreArticles()
     }
     private fun restoreFeed(language: Language) {
-        val cached = runCatching { json.decodeFromString<List<WikipediaArticle>>(settings.getString("feed_cache_v2_${language.code}", "[]")) }
+        val cached = runCatching { json.decodeFromString<List<WikipediaArticle>>(settings.getString("feed_cache_v3_${language.code}", "[]")) }
             .getOrDefault(emptyList()).filter { it.language.code == language.code && it.identity !in engine.seenKeys() }
         _uiState.value = WikipediaUiState(articles = cached.take(24))
     }
     private fun cacheFeed() {
         val snapshot = _uiState.value.articles.drop(currentIndex + 1).take(24)
-        runCatching { settings.putString("feed_cache_v2_${_selectedLanguage.value.code}", json.encodeToString(snapshot)) }
+        val key = "feed_cache_v3_${_selectedLanguage.value.code}"
+        cacheWrite?.cancel()
+        cacheWrite = viewModelScope.launch(Dispatchers.Default) {
+            delay(250)
+            runCatching { settings.putString(key, json.encodeToString(snapshot)) }
+        }
     }
     fun changeLanguage(language: Language) {
         if (_selectedLanguage.value.code == language.code) return
@@ -72,36 +78,55 @@ class WikipediaViewModel(
         _uiState.update { it.copy(isLoading = true, error = null) }
         request = viewModelScope.launch {
             try {
-                val known = _uiState.value.articles.map { it.identity }.toSet() + engine.seenKeys()
                 val batchTurn = turn++
                 if (turn >= 1000000) turn = 0
                 settings.putInt("fftb_catalog_turn", turn)
-                val recent = _uiState.value.articles.takeLast(9)
-                val seed = if (_uiState.value.articles.size - currentIndex >= 3) engine.seed(language, likedList.value, batchTurn) else null
                 suspend fun safe(block: suspend () -> List<WikipediaArticle>): List<WikipediaArticle> =
-                    try { withTimeoutOrNull(10000) { block() }.orEmpty() }
+                    try { withTimeoutOrNull(16000) { block() }.orEmpty() }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { emptyList() }
-                val results = supervisorScope {
-                    val random = async { safe { wikipediaService.getRandomArticles(20, language) } }
-                    val others = sourcesFor(language).filter { it != EducationSource.WIKIPEDIA }
-                    val selected = if (others.size <= 2) others else listOf(others[batchTurn % others.size], others[(batchTurn + 2) % others.size]).distinct()
-                    val catalogs = selected.map { source -> async { safe { wikipediaService.getRandomArticles(10, language, source, batchTurn) } } }
-                    val similar = async { if (seed != null) safe { wikipediaService.getRelatedArticles(seed.first, seed.second) } else emptyList() }
-                    (random.await() + catalogs.awaitAll().flatten()) to similar.await()
+
+                var added = 0
+                fun publish(discovery: List<WikipediaArticle>, related: List<WikipediaArticle> = emptyList(), limit: Int = 12) {
+                    if (version != generation) return
+                    val previous = _uiState.value.articles
+                    val known = previous.map { it.identity }.toSet() + engine.seenKeys()
+                    val recent = previous.takeLast(9)
+                    val candidates = discovery.filter { it.identity !in known && discoveryEligible(it, it.editorial) }
+                    val personal = related.filter { it.identity !in known && discoveryEligible(it) }.take(12)
+                    val fresh = diverseBatch(engine.rank(candidates, likedList.value, recent),
+                        engine.rank(personal, likedList.value, recent), recent, limit)
+                    if (fresh.isNotEmpty()) {
+                        added += fresh.size
+                        automaticRetries = 0
+                        _uiState.update { it.copy(articles = it.articles + fresh, error = null) }
+                        cacheFeed()
+                    }
                 }
-                val available = results.first.filterNot { it.identity in known }
-                val similar = results.second.filterNot { it.identity in known }
-                var fresh = diverseBatch(engine.rank(available, likedList.value, recent), engine.rank(similar, likedList.value, recent), recent)
-                if (fresh.isEmpty()) {
-                    val extra = safe { wikipediaService.getRandomArticles(20, language) }.filterNot { it.identity in known }
-                    fresh = diverseBatch(engine.rank(available + extra, likedList.value, recent), similar, recent)
+                supervisorScope {
+                    val main = async { safe { wikipediaService.getEditorialArticles(language, batchTurn) } }
+                    val theme = async { safe { wikipediaService.getTopicArticles(language, batchTurn) } }
+                    val others = sourcesFor(language).filter { it != EducationSource.WIKIPEDIA }
+                    val chosen = others.getOrNull(batchTurn % others.size.coerceAtLeast(1))
+                    val catalog = async { if (chosen != null) safe { wikipediaService.getRandomArticles(12, language, chosen, batchTurn) } else emptyList() }
+                    val seed = engine.seed(language, likedList.value, batchTurn)
+                    val similar = async { if (seed != null) safe { wikipediaService.getRelatedArticles(seed.first, seed.second) } else emptyList() }
+                    val editorial = main.await()
+                    // First useful results should not wait on optional providers.
+                    publish(editorial, limit = 8)
+                    publish(editorial + theme.await() + catalog.await(), similar.await(), limit = (16 - added).coerceAtLeast(2))
+                }
+                if (added < 4) {
+                    val extra = safe { wikipediaService.getTopicArticles(language, batchTurn + 5) }
+                    publish(extra, limit = 10)
+                }
+                if (added == 0) {
+                    // A final independent pool, but never bypass the quality filter.
+                    publish(safe { wikipediaService.getRandomArticles(20, language) })
                 }
                 if (version != generation) return@launch
-                fresh = fresh.filterNot { it.identity in engine.seenKeys() }
-                if (fresh.isNotEmpty()) automaticRetries = 0
-                _uiState.update { it.copy(articles = it.articles + fresh, isLoading = false, error = if (fresh.isEmpty()) "No new articles" else null) }
-                cacheFeed()
+                _uiState.update { it.copy(isLoading = false, error = if (added == 0) "No suitable articles" else null) }
+
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (version == generation) _uiState.update { it.copy(isLoading = false, error = e.message ?: "Wikipedia unavailable") }

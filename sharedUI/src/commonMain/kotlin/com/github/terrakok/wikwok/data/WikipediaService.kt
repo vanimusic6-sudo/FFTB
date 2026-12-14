@@ -39,7 +39,9 @@ data class WikipediaArticle(
     val source: EducationSource = EducationSource.WIKIPEDIA,
     val externalId: String? = null,
     val fullText: String? = null,
-    val attribution: String? = null
+    val attribution: String? = null,
+    val pageLength: Int = 0,
+    val editorial: Boolean = false
 )
 
 /**
@@ -47,8 +49,8 @@ data class WikipediaArticle(
  */
 class WikipediaService {
     private val client: HttpClient = HttpClient {
-        install(HttpTimeout) { requestTimeoutMillis = 14000; connectTimeoutMillis = 7000; socketTimeoutMillis = 10000 }
-        defaultRequest { header("Api-User-Agent", "FFTB/0.5.1 (https://github.com/vanimusic6-sudo/FFTB)") }
+        install(HttpTimeout) { requestTimeoutMillis = 9000; connectTimeoutMillis = 5000; socketTimeoutMillis = 7000 }
+        defaultRequest { header("Api-User-Agent", "FFTB/0.7.1 (https://github.com/vanimusic6-sudo/FFTB)") }
     }
     private val educationCatalog = EducationCatalog(client)
     private val cacheLock = Mutex()
@@ -58,7 +60,7 @@ class WikipediaService {
     private suspend fun query(language: Language, params: Map<String, Any>, source: EducationSource = EducationSource.WIKIPEDIA): JsonObject {
         require(popularLanguages.any { it.code == language.code })
         var last: Exception? = null
-        repeat(3) { attempt ->
+        repeat(2) { attempt ->
             try {
                 val response = client.get(source.host(language) + "/w/api.php") {
                     parameter("format", "json")
@@ -68,7 +70,7 @@ class WikipediaService {
                 }
                 if (response.status.value == 429 || response.status.value in 500..599) {
                     val wait = response.headers["Retry-After"]?.toLongOrNull()?.coerceIn(1, 30)
-                    if (attempt == 2) error("Wikipedia HTTP ${response.status.value}")
+                    if (attempt == 1) error("Wikipedia HTTP ${response.status.value}")
                     delay((wait ?: (1L shl attempt)) * 1000)
                 } else {
                     if (!response.status.isSuccess()) throw IllegalArgumentException("Wikipedia HTTP ${response.status.value}")
@@ -76,14 +78,14 @@ class WikipediaService {
                     val code = json["error"]?.jsonObject?.get("code")?.jsonPrimitive?.contentOrNull
                     if (code == null) return json
                     if (code !in setOf("maxlag", "ratelimited", "readonly")) throw IllegalArgumentException("Wikipedia API: $code")
-                    if (attempt == 2) error("Wikipedia API: $code")
+                    if (attempt == 1) error("Wikipedia API: $code")
                     delay((1L shl attempt) * 1000)
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: IllegalArgumentException) { throw e }
             catch (e: Exception) {
                 last = e
-                if (attempt < 2) delay(650L * (attempt + 1))
+                if (attempt < 1) delay(650L * (attempt + 1))
             }
         }
         throw last ?: IllegalStateException("Wikipedia unavailable")
@@ -143,27 +145,58 @@ class WikipediaService {
         return if (seed.source.isWiki) candidates(seed.language, generator, seed.source) else emptyList()
     }
 
-    private suspend fun candidates(language: Language, generator: Map<String, Any>, source: EducationSource): List<WikipediaArticle> {
-        val root = query(language, generator + mapOf("action" to "query", "prop" to "extracts|info|pageimages|categories|pageprops",
-            "inprop" to "url", "exintro" to 1, "exlimit" to 20, "exsentences" to 4, "explaintext" to 1,
-            "piprop" to "thumbnail", "pithumbsize" to 960, "pilimit" to 20,
-            "clshow" to "!hidden", "cllimit" to 200, "ppprop" to "disambiguation"), source)
-        return withContext(Dispatchers.Default) {
-            pages(root).mapNotNull { element ->
+    suspend fun getEditorialArticles(language: Language, turn: Int): List<WikipediaArticle> {
+        val titles = DiscoveryTopics.titles(language, turn)
+        if (titles.isEmpty()) return getRandomArticles(20, language).filter { discoveryEligible(it) }
+        return candidates(language, mapOf("titles" to titles.joinToString("|"), "redirects" to 1), EducationSource.WIKIPEDIA)
+            .map { it.copy(editorial = true) }.filter { discoveryEligible(it, curated = true) }
+    }
+
+    suspend fun getTopicArticles(language: Language, turn: Int): List<WikipediaArticle> {
+        val theme = DiscoveryTopics.theme(language, turn) ?: return getRandomArticles(20, language)
+        return candidates(language, mapOf("generator" to "search", "gsrsearch" to theme,
+            "gsrnamespace" to 0, "gsrlimit" to 18, "gsroffset" to (turn / 16 % 5) * 18), EducationSource.WIKIPEDIA)
+    }
+
+    suspend fun searchArticles(text: String, language: Language, offset: Int = 0): ArticleSearchPage {
+        val term = text.trim().take(160)
+        if (term.length < 2) return ArticleSearchPage(emptyList(), null)
+        val root = candidateQuery(language, mapOf("generator" to "search", "gsrsearch" to term,
+            "gsrnamespace" to 0, "gsrlimit" to 15, "gsroffset" to offset), EducationSource.WIKIPEDIA, true)
+        val items = decodeCandidates(root, language, EducationSource.WIKIPEDIA, true)
+        val next = root["continue"]?.jsonObject?.get("gsroffset")?.jsonPrimitive?.intOrNull
+        return ArticleSearchPage(items, next?.takeIf { it > offset })
+    }
+
+    private suspend fun candidates(language: Language, generator: Map<String, Any>, source: EducationSource): List<WikipediaArticle> =
+        decodeCandidates(candidateQuery(language, generator, source, false), language, source, false)
+
+    private suspend fun candidateQuery(language: Language, generator: Map<String, Any>, source: EducationSource, search: Boolean): JsonObject =
+        query(language, generator + mapOf("action" to "query", "prop" to if (search) "extracts|info|pageimages|pageprops" else "extracts|info|pageimages|categories|pageprops",
+            "inprop" to "url", "exintro" to 1, "exlimit" to 20, "exchars" to if (search) 420 else 1000, "explaintext" to 1,
+            "piprop" to "thumbnail", "pithumbsize" to if (search) 330 else 960, "pilimit" to 20,
+            "ppprop" to "disambiguation") + (if (search) emptyMap() else mapOf("clshow" to "!hidden", "cllimit" to 100)), source)
+
+    private suspend fun decodeCandidates(root: JsonObject, language: Language, source: EducationSource, search: Boolean): List<WikipediaArticle> =
+        withContext(Dispatchers.Default) {
+            val ordered = pages(root).sortedBy { it.jsonObject["index"]?.jsonPrimitive?.intOrNull ?: Int.MAX_VALUE }
+            ordered.mapNotNull { element ->
                 val page = element.jsonObject
-                if (page["pageprops"]?.jsonObject?.containsKey("disambiguation") == true) return@mapNotNull null
+                if (!search && page["pageprops"]?.jsonObject?.containsKey("disambiguation") == true) return@mapNotNull null
                 val id = page["pageid"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
                 val title = page["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val extract = page["extract"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.length >= 45 } ?: return@mapNotNull null
-                val image = page["thumbnail"]?.jsonObject ?: return@mapNotNull null
-                val thumb = image["source"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
+                val extract = page["extract"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val image = page["thumbnail"]?.jsonObject
+                val thumb = image?.get("source")?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("https://") }
+                if (!search && (extract.length < 45 || thumb == null)) return@mapNotNull null
                 WikipediaArticle(id, title, page["fullurl"]?.jsonPrimitive?.contentOrNull
                     ?: source.host(language) + "/wiki?curid=$id", extract, thumb, language,
-                    image["width"]?.jsonPrimitive?.intOrNull, image["height"]?.jsonPrimitive?.intOrNull,
+                    image?.get("width")?.jsonPrimitive?.intOrNull, image?.get("height")?.jsonPrimitive?.intOrNull,
                     page["categories"]?.jsonArray.orEmpty().mapNotNull {
                         it.jsonObject["title"]?.jsonPrimitive?.contentOrNull
-                    }.filter(::usefulCategory).take(16), source = source)
+                    }.filter(::usefulCategory).take(16), source = source,
+                    pageLength = page["length"]?.jsonPrimitive?.intOrNull ?: 0)
             }.distinctBy { it.identity }
         }
-    }
 }
+data class ArticleSearchPage(val articles: List<WikipediaArticle>, val nextOffset: Int?)

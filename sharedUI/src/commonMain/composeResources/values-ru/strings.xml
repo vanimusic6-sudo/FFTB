@@ -27,4 +27,10 @@
 
     <string name="retry_image">Повторить загрузку фото</string>
     <string name="study">Обучение</string>
+    <string name="search_articles">Поиск</string>
+    <string name="search_hint">Найти статью</string>
+    <string name="search_prompt">Найди статью Википедии по названию или теме.</string>
+    <string name="search_clear">Очистить поиск</string>
+    <string name="search_empty">Ничего не найдено.</string>
+    <string name="search_more">Ещё результаты</string>
 </resources>

@@ -64,11 +64,11 @@ internal class RecommendationEngine(private val settings: Settings) {
         fun score(article: WikipediaArticle): Float {
             val keys = features(article)
             val interest = keys.sumOf { ((profile.weights[it] ?: 0f) + (likedFeatures[it] ?: 0).coerceAtMost(3) * .35f).toDouble() }.toFloat()
-            val quality = ln(article.extract.length.coerceIn(45, 800).toDouble()).toFloat() * .65f
+            val quality = editorialScore(article)
             val overlap = recent.takeLast(5).count { relatedTopics(it, article) }
             return (interest / keys.size.coerceAtLeast(1)).coerceIn(-2f, 2f) + quality - overlap * 1.2f
         }
-        val remaining = candidates.distinctBy { it.identity }.sortedByDescending(::score).toMutableList()
+        val remaining = candidates.distinctBy { it.identity }.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }.toMutableList()
         val result = mutableListOf<WikipediaArticle>()
         while (remaining.isNotEmpty()) {
             val used = result.takeLast(3).flatMap { it.categories }.toSet()

@@ -37,6 +37,7 @@ import wikwok.composeapp.generated.resources.*
 @Composable
 fun WikipediaScreen(
     active: Boolean = true,
+    onSearch: (String) -> Unit,
     onOpenArticle: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit,
     onOpenDiscussion: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit
 ) {
@@ -202,18 +203,24 @@ fun WikipediaScreen(
             onDismiss = { isBottomSheetVisible = false }
         )
 
-        FrostPress(
-            onClick = { isBottomSheetVisible = true },
-            modifier = Modifier.align(Alignment.TopEnd)
+        Row(
+            Modifier.align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(top = 6.dp, end = 20.dp).height(44.dp),
-            description = stringResource(Res.string.select_language),
-            glass = false
+                .padding(top = 6.dp, end = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 4.dp)) {
-                Icon(vectorResource(Res.drawable.ic_language), null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Text(selectedLanguage.code.uppercase(), color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            FrostPress({ onSearch(selectedLanguage.code) }, Modifier.size(44.dp),
+                description = stringResource(Res.string.search_articles), glass = false) {
+                Icon(vectorResource(Res.drawable.ic_search), null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            FrostPress({ isBottomSheetVisible = true }, Modifier.height(44.dp),
+                description = stringResource(Res.string.select_language), glass = false) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Icon(vectorResource(Res.drawable.ic_language), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Text(selectedLanguage.code.uppercase(), color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                }
             }
         }
     }
