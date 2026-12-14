@@ -88,6 +88,7 @@ fun WikipediaArticleItem(
         val previewLines = if (compact) 3 else 4
         val immersive = isImmersiveCover(article.thumbnailWidth, article.thumbnailHeight, maxWidth.value / maxHeight.value.coerceAtLeast(1f))
         val captionHeight = (maxHeight * .54f).coerceIn(220.dp, 440.dp)
+        val artworkHeight = (maxHeight * if (compact) .43f else .49f).coerceAtLeast(150.dp)
         Box(Modifier.fillMaxSize().hazeSource(state).pointerInput(article.url) {
             detectTapGestures(onDoubleTap = {
                 if (!currentLike) currentToggle()
@@ -104,7 +105,7 @@ fun WikipediaArticleItem(
                 Box(Modifier.align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(top = 58.dp, start = 16.dp, end = 16.dp)
-                    .fillMaxWidth().height((maxHeight * if (compact) .43f else .49f).coerceAtLeast(150.dp)),
+                    .fillMaxWidth().height(artworkHeight),
                     contentAlignment = Alignment.Center) {
                     AsyncImage(model = cover, contentDescription = article.title, imageLoader = loader,
                         contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
