@@ -27,7 +27,7 @@ internal class RecommendationEngine(private val settings: Settings) {
     private var profile = runCatching { json.decodeFromString<InterestProfile>(settings.getString("fftb_interests_v1", "{}")) }.getOrDefault(InterestProfile())
     private fun features(article: WikipediaArticle): List<String> {
         val categories = article.categories.filter(::usefulCategory).map { "c:" + article.language.code + ":" + it.lowercase() }
-        val words = article.title.lowercase().split { !it.isLetter() }.filter { it.length >= 4 }.take(5).map { "w:" + article.language.code + ":" + it }
+        val words = article.title.lowercase().map { if (it.isLetter()) it else ' ' }.joinToString("").split(' ').filter { it.length >= 4 }.take(5).map { "w:" + article.language.code + ":" + it }
         return (categories + words).distinct()
     }
     private fun persist() {
