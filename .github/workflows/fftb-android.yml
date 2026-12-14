@@ -43,7 +43,17 @@ jobs:
           pass="$(openssl rand -hex 24)"
           echo "::add-mask::$pass"
           keytool -genkeypair -keystore "$key" -storepass "$pass" -keypass "$pass" -alias fftb -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=FFTB Development"
-          ./gradlew :androidApp:assembleRelease -Pkey.file="$key" -Pkey.pwd="$pass" -Pkey.alias=fftb -Pkey.alias.pwd="$pass" --stacktrace
+          log="$RUNNER_TEMP/fftb-gradle.log"
+          for attempt in 1 2 3; do
+            if ./gradlew :androidApp:assembleRelease -Pkey.file="$key" -Pkey.pwd="$pass" -Pkey.alias=fftb -Pkey.alias.pwd="$pass" --no-configuration-cache --stacktrace 2>&1 | tee "$log"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eqi 'status code (429|502|503|504)|Too Many Requests|Connection reset|Read timed out' "$log"; then
+              exit 1
+            fi
+            echo "Transient repository error; retrying dependency resolution"
+            sleep "$((attempt * 25))"
+          done
           mkdir -p dist
           cp androidApp/build/outputs/apk/release/*.apk dist/FFTB.apk
       - uses: actions/upload-artifact@v4

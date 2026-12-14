@@ -26,6 +26,10 @@ dependencyResolutionManagement {
               	includeGroupByRegex("android.*")
             }
         }
+        // Restrict the Google Cloud Maven Central mirror to Haze artifacts.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+            content { includeGroup("dev.chrisbanes.haze") }
+        }
         mavenCentral()
         maven("https://packages.jetbrains.team/maven/p/cmp/dev")
     }
