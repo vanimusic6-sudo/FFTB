@@ -44,7 +44,7 @@ data class WikipediaArticle(
 class WikipediaService {
     private val client: HttpClient = HttpClient {
         install(HttpTimeout) { requestTimeoutMillis = 14000; connectTimeoutMillis = 7000; socketTimeoutMillis = 10000 }
-        defaultRequest { header("Api-User-Agent", "FFTB/0.5 (https://github.com/vanimusic6-sudo/FFTB)") }
+        defaultRequest { header("Api-User-Agent", "FFTB/0.5.1 (https://github.com/vanimusic6-sudo/FFTB)") }
     }
     private val cacheLock = Mutex()
     private val fullCache = linkedMapOf<String, String>()
@@ -86,9 +86,9 @@ class WikipediaService {
 
     private fun pages(root: JsonObject) = root["query"]?.jsonObject?.get("pages")?.jsonArray.orEmpty()
 
-    suspend fun getImageFallback(article: WikipediaArticle): String? {
+    suspend fun getImageFallback(article: WikipediaArticle, width: Int = 500): String? {
         val root = query(article.language, mapOf("action" to "query", "pageids" to article.id,
-            "prop" to "pageimages", "piprop" to "thumbnail", "pithumbsize" to 480, "pilimit" to 1))
+            "prop" to "pageimages", "piprop" to "thumbnail", "pithumbsize" to width.coerceIn(250, 960), "pilimit" to 1))
         return pages(root).firstOrNull()?.jsonObject?.get("thumbnail")?.jsonObject?.get("source")?.jsonPrimitive?.contentOrNull
     }
 
@@ -137,7 +137,7 @@ class WikipediaService {
     private suspend fun candidates(language: Language, generator: Map<String, Any>): List<WikipediaArticle> {
         val root = query(language, generator + mapOf("action" to "query", "prop" to "extracts|info|pageimages|categories|pageprops",
             "inprop" to "url", "exintro" to 1, "exlimit" to 20, "exsentences" to 4, "explaintext" to 1,
-            "piprop" to "thumbnail", "pithumbsize" to 800, "pilimit" to 20,
+            "piprop" to "thumbnail", "pithumbsize" to 960, "pilimit" to 20,
             "clshow" to "!hidden", "cllimit" to 200, "ppprop" to "disambiguation"))
         return withContext(Dispatchers.Default) {
             pages(root).mapNotNull { element ->

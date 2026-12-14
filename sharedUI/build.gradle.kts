@@ -54,6 +54,7 @@ kotlin {
             implementation(libs.coil)
             implementation("dev.chrisbanes.haze:haze:1.7.2")
             implementation(libs.coil.network.ktor)
+            implementation("io.coil-kt.coil3:coil-network-core:3.5.0")
             implementation(libs.multiplatformSettings)
             implementation(libs.kotlinx.datetime)
             implementation(libs.kstore)

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
 import com.github.terrakok.wikwok.LocalImageLoader
 import com.github.terrakok.wikwok.LocalShareService
 import com.github.terrakok.wikwok.data.WikipediaArticle
@@ -106,7 +107,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             if (article.thumbnail != null) {
                 item(key = "cover") {
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF171A20))) {
-                        AsyncImage(model = article.thumbnail, contentDescription = article.title,
+                        AsyncImage(model = feedImageRequest(LocalPlatformContext.current, article.thumbnail), contentDescription = article.title,
                             imageLoader = LocalImageLoader.current, contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxWidth().height(246.dp))
                     }

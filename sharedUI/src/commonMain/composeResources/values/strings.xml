@@ -25,4 +25,5 @@
     <string name="discussion_error">Could not load the discussion.</string>
     <string name="discussion_empty">No discussion text available for this article.</string>
 
+    <string name="retry_image">Retry image</string>
 </resources>

@@ -25,4 +25,5 @@
     <string name="discussion_error">Не удалось загрузить обсуждение.</string>
     <string name="discussion_empty">Для этой статьи нет доступного текста обсуждения.</string>
 
+    <string name="retry_image">Повторить загрузку фото</string>
 </resources>

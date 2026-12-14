@@ -54,8 +54,8 @@ fun WikipediaScreen(
     }
     LaunchedEffect(active, pagerState.settledPage, uiState.articles.size) {
         if (active) {
-            uiState.articles.drop(pagerState.settledPage + 1).take(3).forEach { article ->
-                article.thumbnail?.let { loader.enqueue(feedImageRequest(context, it)) }
+            uiState.articles.drop(pagerState.settledPage + 1).take(2).forEach { article ->
+                feedArtworkRepository.load(context, loader, article)
             }
         }
     }

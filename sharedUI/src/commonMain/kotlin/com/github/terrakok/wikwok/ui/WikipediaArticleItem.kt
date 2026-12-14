@@ -11,10 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -29,17 +25,13 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import coil3.compose.asPainter
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.lerp
 import coil3.compose.LocalPlatformContext
-import coil3.PlatformContext
-import com.github.terrakok.wikwok.wikipediaService
-import kotlinx.coroutines.CancellationException
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.github.terrakok.wikwok.LocalImageLoader
 import com.github.terrakok.wikwok.LocalShareService
 import com.github.terrakok.wikwok.data.WikipediaArticle
-import dev.chrisbanes.haze.*
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -62,7 +54,6 @@ internal fun isImmersiveCover(width: Int?, height: Int?, screenAspect: Float): B
     return aspect in (screenAspect * .70f)..(screenAspect * 1.25f)
 }
 
-@OptIn(ExperimentalHazeApi::class)
 @Composable
 fun WikipediaArticleItem(
     article: WikipediaArticle,
@@ -75,23 +66,16 @@ fun WikipediaArticleItem(
     val context = LocalPlatformContext.current
     val loader = LocalImageLoader.current
     val share = LocalShareService.current
-    val state = rememberHazeState()
-    var imageUrl by remember(article.url) { mutableStateOf(article.thumbnail) }
+    var artwork by remember(article.url) { mutableStateOf<FeedArtwork?>(null) }
     var imageFailed by remember(article.url) { mutableStateOf(false) }
     var imageAttempt by remember(article.url) { mutableIntStateOf(0) }
-    val cover = remember(context, imageUrl) { imageUrl?.let { feedImageRequest(context, it) } }
-    val ambient = remember(context, imageUrl) { ImageRequest.Builder(context).data(imageUrl).size(64).build() }
-    LaunchedEffect(imageFailed, imageAttempt) {
-        if (imageFailed && imageAttempt < 2) {
-            delay(if (imageAttempt == 0) 700L else 1200L)
-            if (imageAttempt == 1) {
-                try { wikipediaService.getImageFallback(article)?.let { imageUrl = it } }
-                catch (e: CancellationException) { throw e } catch (_: Exception) {}
-            }
-            imageFailed = false
-            imageAttempt++
-        }
+    LaunchedEffect(article.url, imageAttempt) {
+        imageFailed = false
+        artwork = feedArtworkRepository.load(context, loader, article)
+        imageFailed = artwork == null
     }
+    val arrival = animateFloatAsState(if (artwork != null) 1f else 0f,
+        tween(420, easing = FrostMotion.easing), label = "artwork-and-tone")
     var pulse by remember(article.url) { mutableIntStateOf(0) }
     var burst by remember(article.url) { mutableIntStateOf(0) }
     var pending by remember(article.url) { mutableStateOf(false) }
@@ -136,63 +120,64 @@ fun WikipediaArticleItem(
     BoxWithConstraints(modifier.background(FeedBlack).clipToBounds()) {
         val compact = maxHeight < 610.dp
         val previewLines = if (compact) 3 else 4
-        val immersive = isImmersiveCover(article.thumbnailWidth, article.thumbnailHeight, maxWidth.value / maxHeight.value.coerceAtLeast(1f))
-        val captionHeight = (maxHeight * .54f).coerceIn(220.dp, 440.dp)
-        val artworkHeight = (maxHeight * if (compact) .43f else .49f).coerceAtLeast(150.dp)
-        val artworkWidth = (maxWidth - 40.dp).coerceAtLeast(1.dp)
-        val imageAspect = if ((article.thumbnailWidth ?: 0) > 0 && (article.thumbnailHeight ?: 0) > 0)
-            article.thumbnailWidth!!.toFloat() / article.thumbnailHeight!! else null
-        Box(Modifier.fillMaxSize().hazeSource(state).pointerInput(article.url) {
+        val media = artwork
+        val naturalAspect = media?.let { it.image.width.toFloat() / it.image.height.coerceAtLeast(1) }
+            ?: if ((article.thumbnailWidth ?: 0) > 0 && (article.thumbnailHeight ?: 0) > 0)
+                article.thumbnailWidth!!.toFloat() / article.thumbnailHeight!! else 1f
+        val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+        val topSpace = topInset + 56.dp
+        val artworkArea = (maxHeight * if (compact) .44f else .53f).coerceAtLeast(120.dp)
+        val imageHeight = (maxWidth / naturalAspect.coerceAtLeast(.05f)).coerceIn(100.dp, artworkArea)
+        val imageTop = topSpace + (artworkArea - imageHeight) / 2
+        val visibleAspect = maxWidth.value / imageHeight.value.coerceAtLeast(1f)
+        val tone = remember(media, visibleAspect) { artworkTone(media, visibleAspect) }
+        val start = (imageTop.value / maxHeight.value.coerceAtLeast(1f)).coerceIn(.01f, .90f)
+        val finish = ((imageTop + imageHeight).value / maxHeight.value.coerceAtLeast(1f)).coerceIn(start + .01f, .96f)
+        val painter = remember(media, context) { media?.image?.asPainter(context) }
+
+        // One arrival progress for the actual photo and the palette derived from it.
+        // No second blurred bitmap and no offscreen full-height blur pass.
+        Box(Modifier.fillMaxSize().pointerInput(article.url) {
             detectTapGestures(onDoubleTap = {
                 if (!currentLike) toggle() else pulse++
                 burst++
             })
         }) {
-            if (immersive) {
-                key(imageAttempt) { AsyncImage(model = cover, contentDescription = article.title, imageLoader = loader,
-                    onError = { imageFailed = true }, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-            } else {
-                AsyncImage(model = ambient, contentDescription = null, imageLoader = loader,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(100.dp))
-                Box(Modifier.fillMaxSize().background(Color(0xFF17191D).copy(alpha = .48f)))
-                Box(Modifier.align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(top = 58.dp, start = 20.dp, end = 20.dp)
-                    .fillMaxWidth().height(artworkHeight),
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = arrival.value }) {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                    0f to lerp(tone.top, FeedBlack, .58f),
+                    start to tone.top,
+                    finish to tone.bottom,
+                    (finish + (1f - finish) * .58f) to tone.floor,
+                    1f to FeedBlack
+                )))
+                if (painter != null) {
+                    Image(painter = painter, contentDescription = article.title, contentScale = ContentScale.Crop,
+                        modifier = Modifier.align(Alignment.TopCenter).offset(y = imageTop)
+                            .fillMaxWidth().height(imageHeight).matteSeam(tone))
+                }
+            }
+            // Scrims protect text contrast without obscuring the entire photograph.
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = .36f),
+                .17f to Color.Transparent,
+                .49f to Color.Transparent,
+                .69f to Color.Black.copy(alpha = .22f),
+                .88f to Color.Black.copy(alpha = .53f),
+                1f to Color.Black.copy(alpha = .74f)
+            )))
+            if (media == null) {
+                Box(Modifier.align(Alignment.TopCenter).offset(y = imageTop).fillMaxWidth().height(imageHeight),
                     contentAlignment = Alignment.Center) {
-                    var decodedAspect by remember(article.url) { mutableStateOf<Float?>(null) }
-                    val aspect = imageAspect ?: decodedAspect ?: 1f
-                    val fittedWidth = minOf(artworkWidth, artworkHeight * aspect).coerceAtLeast(1.dp)
-                    val fittedHeight = minOf(artworkHeight, artworkWidth / aspect).coerceAtLeast(1.dp)
-                    key(imageAttempt) { AsyncImage(model = cover, contentDescription = article.title, imageLoader = loader,
-                        onError = { imageFailed = true }, onSuccess = { result ->
-                            val size = result.painter.intrinsicSize
-                            if (size.width.isFinite() && size.height.isFinite() && size.width > 0f && size.height > 0f)
-                                decodedAspect = size.width / size.height
-                        },
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(fittedWidth, fittedHeight).featherArtwork()) }
+                    if (imageFailed) {
+                        FrostPress({ imageAttempt++ }, glass = false) {
+                            Text(stringResource(Res.string.retry_image), color = Color.White.copy(alpha = .76f),
+                                fontSize = 14.sp, modifier = Modifier.padding(14.dp))
+                        }
+                    } else FrostLoading()
                 }
             }
         }
-        // Real, spatially aligned backdrop blur. The mask hides the top edge of the effect.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(captionHeight)
-            .hazeEffect(state, style = HazeStyle(
-                backgroundColor = FeedBlack,
-                tint = HazeTint(Color.Black.copy(alpha = .22f)),
-                blurRadius = 52.dp, noiseFactor = .018f
-            )) {
-                inputScale = HazeInputScale.Fixed(.5f)
-                mask = Brush.verticalGradient(0f to Color.Transparent, .32f to Color.Black.copy(alpha = .32f), .8f to Color.Black)
-            })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = .50f),
-            .20f to Color.Transparent,
-            .42f to Color.Transparent,
-            .68f to Color.Black.copy(alpha = .45f),
-            .88f to Color.Black.copy(alpha = .72f),
-            1f to FeedBlack.copy(alpha = .96f)
-        )))
         Row(Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(start = 20.dp, end = 72.dp, bottom = 76.dp).fillMaxWidth(),
@@ -276,18 +261,18 @@ fun WikipediaArticleItem(
     }
 }
 
-/** Fade the edges of the displayed image into its low-frequency backdrop. */
-private fun Modifier.featherArtwork(): Modifier = graphicsLayer {
-    compositingStrategy = CompositingStrategy.Offscreen
-}.drawWithContent {
-    drawContent()
-    val x = minOf(24.dp.toPx(), size.width * .12f) / size.width.coerceAtLeast(1f)
-    val y = minOf(24.dp.toPx(), size.height * .12f) / size.height.coerceAtLeast(1f)
-    drawRect(brush = Brush.horizontalGradient(0f to Color.Transparent, x to Color.Black,
-        1f - x to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-    drawRect(brush = Brush.verticalGradient(0f to Color.Transparent, y to Color.Black,
-        1f - y to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+/** Full-bleed artwork melts into the sampled top and bottom surface. */
+private fun Modifier.matteSeam(tone: ArtworkTone): Modifier = drawWithCache {
+    val overlay = Brush.verticalGradient(
+        0f to tone.top,
+        .035f to tone.top.copy(alpha = .83f),
+        .09f to tone.top.copy(alpha = .32f),
+        .17f to Color.Transparent,
+        .64f to Color.Transparent,
+        .76f to tone.bottom.copy(alpha = .12f),
+        .88f to tone.bottom.copy(alpha = .56f),
+        .96f to tone.bottom.copy(alpha = .93f),
+        1f to tone.bottom
+    )
+    onDrawWithContent { drawContent(); drawRect(overlay) }
 }
-
-internal fun feedImageRequest(context: PlatformContext, url: String): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(900).crossfade(180).build()
