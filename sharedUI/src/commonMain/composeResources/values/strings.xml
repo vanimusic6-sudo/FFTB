@@ -16,13 +16,13 @@
     <string name="back">Back</string>
     <string name="loading_full">Loading full article…</string>
     <string name="reader_error">The full text could not be loaded. The preview is shown below.</string>
-    <string name="source_note">Text from Wikipedia contributors. Original article contains links, illustrations, tables and license information.</string>
-    <string name="open_source">Original article on Wikipedia</string>
+    <string name="source_note">Text from Wikipedia contributors, licensed under CC BY-SA. Illustrations may have separate licenses.</string>
+
     <string name="saved_hint">Like an article to find it here.</string>
     <string name="search_languages">Search languages</string>
     <string name="discussion">Discussion</string>
     <string name="discussion_hint">Wikipedia talk page · editor discussions, not social comments. Read-only view.</string>
     <string name="discussion_error">Could not load the discussion.</string>
     <string name="discussion_empty">No discussion text available for this article.</string>
-    <string name="open_discussion_source">Open discussion on Wikipedia</string>
+
 </resources>

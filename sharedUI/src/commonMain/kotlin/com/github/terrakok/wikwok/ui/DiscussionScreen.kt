@@ -77,10 +77,7 @@ internal fun DiscussionScreen(article: WikipediaArticle, onBack: () -> Unit) {
                         style = LocalTextStyle.current.copy(textDirection = direction))
                 }
             }
-            if (current != null) item(key = "original") {
-                Spacer(Modifier.height(12.dp))
-                FrostButton(stringResource(Res.string.open_discussion_source), { uri.openUri(current.url) })
-            }
+
         }
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().backdropGlass(haze, RoundedCornerShape(0.dp))
             .padding(horizontal = 14.dp, vertical = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {

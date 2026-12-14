@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
+import coil3.PlatformContext
+import com.github.terrakok.wikwok.wikipediaService
+import kotlinx.coroutines.CancellationException
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.github.terrakok.wikwok.LocalImageLoader
@@ -73,8 +76,22 @@ fun WikipediaArticleItem(
     val loader = LocalImageLoader.current
     val share = LocalShareService.current
     val state = rememberHazeState()
-    val cover = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).crossfade(180).build() }
-    val ambient = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).size(64).build() }
+    var imageUrl by remember(article.url) { mutableStateOf(article.thumbnail) }
+    var imageFailed by remember(article.url) { mutableStateOf(false) }
+    var imageAttempt by remember(article.url) { mutableIntStateOf(0) }
+    val cover = remember(context, imageUrl) { imageUrl?.let { feedImageRequest(context, it) } }
+    val ambient = remember(context, imageUrl) { ImageRequest.Builder(context).data(imageUrl).size(64).build() }
+    LaunchedEffect(imageFailed, imageAttempt) {
+        if (imageFailed && imageAttempt < 2) {
+            delay(if (imageAttempt == 0) 700L else 1200L)
+            if (imageAttempt == 1) {
+                try { wikipediaService.getImageFallback(article)?.let { imageUrl = it } }
+                catch (e: CancellationException) { throw e } catch (_: Exception) {}
+            }
+            imageFailed = false
+            imageAttempt++
+        }
+    }
     var pulse by remember(article.url) { mutableIntStateOf(0) }
     var burst by remember(article.url) { mutableIntStateOf(0) }
     var pending by remember(article.url) { mutableStateOf(false) }
@@ -132,8 +149,8 @@ fun WikipediaArticleItem(
             })
         }) {
             if (immersive) {
-                AsyncImage(model = cover, contentDescription = article.title, imageLoader = loader,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                key(imageAttempt) { AsyncImage(model = cover, contentDescription = article.title, imageLoader = loader,
+                    onError = { imageFailed = true }, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             } else {
                 AsyncImage(model = ambient, contentDescription = null, imageLoader = loader,
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(100.dp))
@@ -147,14 +164,14 @@ fun WikipediaArticleItem(
                     val aspect = imageAspect ?: decodedAspect ?: 1f
                     val fittedWidth = minOf(artworkWidth, artworkHeight * aspect).coerceAtLeast(1.dp)
                     val fittedHeight = minOf(artworkHeight, artworkWidth / aspect).coerceAtLeast(1.dp)
-                    AsyncImage(model = cover, contentDescription = article.title, imageLoader = loader,
-                        onSuccess = { result ->
+                    key(imageAttempt) { AsyncImage(model = cover, contentDescription = article.title, imageLoader = loader,
+                        onError = { imageFailed = true }, onSuccess = { result ->
                             val size = result.painter.intrinsicSize
                             if (size.width.isFinite() && size.height.isFinite() && size.width > 0f && size.height > 0f)
                                 decodedAspect = size.width / size.height
                         },
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(fittedWidth, fittedHeight).featherArtwork())
+                        modifier = Modifier.size(fittedWidth, fittedHeight).featherArtwork()) }
                 }
             }
         }
@@ -204,9 +221,9 @@ fun WikipediaArticleItem(
                 }
             }
         }
-        Column(Modifier.align(Alignment.CenterEnd)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .padding(end = 12.dp).offset(y = if (compact) 26.dp else 48.dp),
+        Column(Modifier.align(Alignment.BottomEnd)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(end = 12.dp, bottom = 87.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val heartTint by animateColorAsState(if (isLiked) LikePink else Color.White, FrostMotion.fade())
@@ -271,3 +288,6 @@ private fun Modifier.featherArtwork(): Modifier = graphicsLayer {
     drawRect(brush = Brush.verticalGradient(0f to Color.Transparent, y to Color.Black,
         1f - y to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
 }
+
+internal fun feedImageRequest(context: PlatformContext, url: String): ImageRequest =
+    ImageRequest.Builder(context).data(url).size(900).crossfade(180).build()

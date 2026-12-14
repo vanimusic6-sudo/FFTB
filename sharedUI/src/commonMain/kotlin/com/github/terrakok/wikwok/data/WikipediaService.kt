@@ -16,6 +16,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class WikipediaArticle(
@@ -26,135 +34,127 @@ data class WikipediaArticle(
     val thumbnail: String?,
     val language: Language = EnglishLanguage, // preserve old saved articles
     val thumbnailWidth: Int? = null,
-    val thumbnailHeight: Int? = null
+    val thumbnailHeight: Int? = null,
+    val categories: List<String> = emptyList()
 )
 
 /**
  * Service for fetching Wikipedia articles
  */
 class WikipediaService {
-    private val client: HttpClient = HttpClient { install(HttpTimeout) { requestTimeoutMillis = 25000; connectTimeoutMillis = 12000 } }
-
-    /** Resolve the article's talk ID, then fetch its rendered content. */
-    suspend fun getDiscussion(article: WikipediaArticle): DiscussionPage {
-        require(popularLanguages.any { it.code == article.language.code })
-        val host = "https://${article.language.code}.wikipedia.org"
-        val api = "$host/w/api.php"
-        val fallback = "$host/wiki/" + ("Talk:" + article.title.replace(' ', '_')).encodeURLParameter()
-        val lookup = client.get(api) {
-            parameter("action", "query")
-            parameter("format", "json")
-            parameter("formatversion", 2)
-            parameter("pageids", article.id)
-            parameter("prop", "info")
-            parameter("inprop", "talkid")
-            parameter("origin", "*")
-        }.body<String>()
-        val response = Json.parseToJsonElement(lookup).jsonObject
-        if (response["error"] != null) error("Talk page lookup failed")
-        val page = response["query"]?.jsonObject?.get("pages")?.jsonArray?.firstOrNull()?.jsonObject
-            ?: error("Article lookup failed")
-        val talkId = page["talkid"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }
-            ?: return DiscussionPage(fallback, emptyList())
-        val parsed = client.get(api) {
-            parameter("action", "parse")
-            parameter("format", "json")
-            parameter("formatversion", 2)
-            parameter("pageid", talkId)
-            parameter("prop", "text")
-            parameter("disableeditsection", 1)
-            parameter("redirects", 1)
-            parameter("origin", "*")
-        }.body<String>()
-        val root = Json.parseToJsonElement(parsed).jsonObject
-        if (root["error"] != null) error("Talk page fetch failed")
-        val data = root["parse"]?.jsonObject ?: error("Talk page missing")
-        val html = data["text"]?.jsonPrimitive?.contentOrNull ?: error("Talk page text missing")
-        val title = data["title"]?.jsonPrimitive?.contentOrNull ?: "Talk:" + article.title
-        val url = "$host/wiki/" + title.replace(' ', '_').encodeURLParameter()
-        return DiscussionPage(url, withContext(Dispatchers.Default) { parseDiscussionHtml(html) })
+    private val client: HttpClient = HttpClient {
+        install(HttpTimeout) { requestTimeoutMillis = 14000; connectTimeoutMillis = 7000; socketTimeoutMillis = 10000 }
+        defaultRequest { header("Api-User-Agent", "FFTB/0.5 (https://github.com/vanimusic6-sudo/FFTB)") }
     }
+    private val cacheLock = Mutex()
+    private val fullCache = linkedMapOf<String, String>()
+    private val talkCache = linkedMapOf<String, DiscussionPage>()
 
-    /** Fetch the entire plain-text extract, not the five-sentence feed preview. */
-    suspend fun getFullArticle(article: WikipediaArticle): String {
-        require(popularLanguages.any { it.code == article.language.code })
-        val response = client.get("https://${article.language.code}.wikipedia.org/w/api.php") {
-            parameter("action", "query")
-            parameter("format", "json")
-            parameter("prop", "extracts")
-            parameter("pageids", article.id)
-            parameter("explaintext", 1)
-            parameter("exsectionformat", "wiki")
-            parameter("origin", "*")
-        }.body<String>()
-        val page = Json.parseToJsonElement(response).jsonObject["query"]?.jsonObject
-            ?.get("pages")?.jsonObject?.get(article.id.toString())?.jsonObject
-        return page?.get("extract")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: error("Article text is unavailable")
-    }
-
-    /**
-     * Fetches a batch of random Wikipedia articles
-     * @param count Number of articles to fetch
-     * @param languageCode Language code for the Wikipedia API (e.g., "en" for English)
-     * @return List of Wikipedia articles
-     */
-    suspend fun getRandomArticles(count: Int, language: Language): List<WikipediaArticle> {
-        try {
-            val responseText = client.get("https://${language.code}.wikipedia.org/w/api.php?" +
-                    "action=query" +
-                    "&format=json" +
-                    "&generator=random" +
-                    "&grnnamespace=0" +
-                    "&prop=extracts|info|pageimages" +
-                    "&inprop=url|varianttitles" +
-                    "&grnlimit=${count}" +
-                    "&exintro=1" +
-                    "&exlimit=max" +
-                    "&exsentences=5" +
-                    "&explaintext=1" +
-                    "&piprop=thumbnail" +
-                    "&pithumbsize=800" +
-                    "&origin=*" +
-                    "&variant=${language.code}"
-            ).body<String>()
-            val jsonElement = Json.parseToJsonElement(responseText)
-
-            // Parse the JSON response manually
-            val articles = mutableListOf<WikipediaArticle>()
-
-            val query = jsonElement.jsonObject["query"]?.jsonObject
-            val pages = query?.get("pages")?.jsonObject
-
-            pages?.forEach { (_, pageElement) ->
-                val page = pageElement.jsonObject
-                val id = page["pageid"]?.jsonPrimitive?.int ?: 0
-                val title = page["title"]?.jsonPrimitive?.content ?: "Unknown"
-                val extract = page["extract"]?.jsonPrimitive?.content ?: ""
-                val url = page["fullurl"]?.jsonPrimitive?.content ?: "https://en.wikipedia.org/wiki?curid=$id"
-
-                val image = page["thumbnail"]?.jsonObject
-                val thumbnail = image?.get("source")?.jsonPrimitive?.content
-
-                articles.add(
-                    WikipediaArticle(
-                        id = id,
-                        title = title,
-                        url = url,
-                        extract = extract,
-                        thumbnail = thumbnail,
-                        language = language,
-                        thumbnailWidth = image?.get("width")?.jsonPrimitive?.intOrNull,
-                        thumbnailHeight = image?.get("height")?.jsonPrimitive?.intOrNull
-                    )
-                )
+    private suspend fun query(language: Language, params: Map<String, Any>): JsonObject {
+        require(popularLanguages.any { it.code == language.code })
+        var last: Exception? = null
+        repeat(3) { attempt ->
+            try {
+                val response = client.get("https://${language.code}.wikipedia.org/w/api.php") {
+                    parameter("format", "json")
+                    parameter("formatversion", 2)
+                    parameter("origin", "*")
+                    params.forEach { (key, value) -> parameter(key, value) }
+                }
+                if (response.status.value == 429 || response.status.value in 500..599) {
+                    val wait = response.headers["Retry-After"]?.toLongOrNull()?.coerceIn(1, 30)
+                    if (attempt == 2) error("Wikipedia HTTP ${response.status.value}")
+                    delay((wait ?: (1L shl attempt)) * 1000)
+                } else {
+                    if (!response.status.isSuccess()) throw IllegalArgumentException("Wikipedia HTTP ${response.status.value}")
+                    val json = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+                    val code = json["error"]?.jsonObject?.get("code")?.jsonPrimitive?.contentOrNull
+                    if (code == null) return json
+                    if (code !in setOf("maxlag", "ratelimited", "readonly")) throw IllegalArgumentException("Wikipedia API: $code")
+                    if (attempt == 2) error("Wikipedia API: $code")
+                    delay((1L shl attempt) * 1000)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: IllegalArgumentException) { throw e }
+            catch (e: Exception) {
+                last = e
+                if (attempt < 2) delay(650L * (attempt + 1))
             }
+        }
+        throw last ?: IllegalStateException("Wikipedia unavailable")
+    }
 
-            return articles.filter { it.thumbnail != null && it.extract.length > 15 }
-        } catch (e: Exception) {
-            // Log the error in a real app
-            Log.e(e) { "Error fetching Wikipedia articles" }
-            throw e
+    private fun pages(root: JsonObject) = root["query"]?.jsonObject?.get("pages")?.jsonArray.orEmpty()
+
+    suspend fun getImageFallback(article: WikipediaArticle): String? {
+        val root = query(article.language, mapOf("action" to "query", "pageids" to article.id,
+            "prop" to "pageimages", "piprop" to "thumbnail", "pithumbsize" to 480, "pilimit" to 1))
+        return pages(root).firstOrNull()?.jsonObject?.get("thumbnail")?.jsonObject?.get("source")?.jsonPrimitive?.contentOrNull
+    }
+
+    suspend fun getDiscussion(article: WikipediaArticle): DiscussionPage {
+        cacheLock.withLock { talkCache[article.url] }?.let { return it }
+        val host = "https://${article.language.code}.wikipedia.org"
+        val lookup = query(article.language, mapOf("action" to "query", "pageids" to article.id, "prop" to "info", "inprop" to "talkid"))
+        val page = pages(lookup).firstOrNull()?.jsonObject ?: error("Article lookup failed")
+        val talkId = page["talkid"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }
+            ?: return DiscussionPage(article.url, emptyList())
+        val parsed = query(article.language, mapOf("action" to "parse", "pageid" to talkId, "prop" to "text",
+            "disableeditsection" to 1, "redirects" to 1))
+        val data = parsed["parse"]?.jsonObject ?: error("Talk page missing")
+        val html = data["text"]?.jsonPrimitive?.contentOrNull ?: error("Talk page text missing")
+        val result = DiscussionPage("$host/wiki?curid=$talkId", withContext(Dispatchers.Default) { parseDiscussionHtml(html) })
+        cacheLock.withLock {
+            talkCache[article.url] = result
+            while (talkCache.size > 24) talkCache.remove(talkCache.keys.first())
+        }
+        return result
+    }
+
+    suspend fun getFullArticle(article: WikipediaArticle): String {
+        cacheLock.withLock { fullCache[article.url] }?.let { return it }
+        val root = query(article.language, mapOf("action" to "query", "prop" to "extracts", "pageids" to article.id,
+            "explaintext" to 1, "exsectionformat" to "wiki"))
+        val result = pages(root).firstOrNull()?.jsonObject?.get("extract")?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.isNotBlank() } ?: error("Article text is unavailable")
+        cacheLock.withLock {
+            fullCache[article.url] = result
+            while (fullCache.size > 20) fullCache.remove(fullCache.keys.first())
+        }
+        return result
+    }
+
+    suspend fun getRandomArticles(count: Int, language: Language): List<WikipediaArticle> =
+        candidates(language, mapOf("generator" to "random", "grnnamespace" to 0, "grnlimit" to count.coerceIn(1, 20)))
+
+    suspend fun getRelatedArticles(seed: WikipediaArticle, category: String?): List<WikipediaArticle> {
+        val generator = if (category != null) mapOf("generator" to "categorymembers", "gcmtitle" to category,
+            "gcmnamespace" to 0, "gcmtype" to "page", "gcmlimit" to 20)
+        else mapOf("generator" to "search", "gsrsearch" to ("morelike:" + seed.title), "gsrnamespace" to 0, "gsrlimit" to 20)
+        return candidates(seed.language, generator)
+    }
+
+    private suspend fun candidates(language: Language, generator: Map<String, Any>): List<WikipediaArticle> {
+        val root = query(language, generator + mapOf("action" to "query", "prop" to "extracts|info|pageimages|categories|pageprops",
+            "inprop" to "url", "exintro" to 1, "exlimit" to 20, "exsentences" to 4, "explaintext" to 1,
+            "piprop" to "thumbnail", "pithumbsize" to 800, "pilimit" to 20,
+            "clshow" to "!hidden", "cllimit" to 200, "ppprop" to "disambiguation"))
+        return withContext(Dispatchers.Default) {
+            pages(root).mapNotNull { element ->
+                val page = element.jsonObject
+                if (page["pageprops"]?.jsonObject?.containsKey("disambiguation") == true) return@mapNotNull null
+                val id = page["pageid"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: return@mapNotNull null
+                val title = page["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val extract = page["extract"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.length >= 45 } ?: return@mapNotNull null
+                val image = page["thumbnail"]?.jsonObject ?: return@mapNotNull null
+                val thumb = image["source"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("https://") } ?: return@mapNotNull null
+                WikipediaArticle(id, title, page["fullurl"]?.jsonPrimitive?.contentOrNull
+                    ?: "https://${language.code}.wikipedia.org/wiki?curid=$id", extract, thumb, language,
+                    image["width"]?.jsonPrimitive?.intOrNull, image["height"]?.jsonPrimitive?.intOrNull,
+                    page["categories"]?.jsonArray.orEmpty().mapNotNull {
+                        it.jsonObject["title"]?.jsonPrimitive?.contentOrNull
+                    }.filter(::usefulCategory).take(16))
+            }.distinctBy { it.identity }
         }
     }
 }

@@ -16,13 +16,13 @@
     <string name="back">Назад</string>
     <string name="loading_full">Загрузка полной статьи…</string>
     <string name="reader_error">Не удалось загрузить полный текст. Ниже показано краткое описание.</string>
-    <string name="source_note">Текст предоставлен авторами Википедии. Иллюстрации, ссылки, таблицы и сведения о лицензии доступны в оригинальной статье.</string>
-    <string name="open_source">Оригинал в Википедии</string>
+    <string name="source_note">Текст предоставлен авторами Википедии по лицензии CC BY-SA. Иллюстрации могут иметь отдельные лицензии.</string>
+
     <string name="saved_hint">Отмечайте понравившиеся статьи, чтобы найти их здесь.</string>
     <string name="search_languages">Поиск языков</string>
     <string name="discussion">Обсуждение</string>
     <string name="discussion_hint">Страница обсуждения Википедии · сообщения редакторов. Только чтение.</string>
     <string name="discussion_error">Не удалось загрузить обсуждение.</string>
     <string name="discussion_empty">Для этой статьи нет доступного текста обсуждения.</string>
-    <string name="open_discussion_source">Открыть обсуждение в Википедии</string>
+
 </resources>

@@ -23,10 +23,10 @@ class LikedArticlesStore(private val store: KStore<LikedArticles>) {
     suspend fun toggleLike(article: WikipediaArticle): Unit = withContext(Dispatchers.Default) {
         store.update {
             val liked = it?.articles.orEmpty()
-            val isCurrentlyLiked = liked.any { it.id == article.id }
+            val isCurrentlyLiked = liked.any { it.identity == article.identity }
 
             if (isCurrentlyLiked) {
-                LikedArticles(articles = liked.filter { it.id != article.id })
+                LikedArticles(articles = liked.filter { it.identity != article.identity })
             } else {
                 LikedArticles(articles = liked + article)
             }

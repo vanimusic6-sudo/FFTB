@@ -16,6 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil3.compose.LocalPlatformContext
+import com.github.terrakok.wikwok.LocalImageLoader
+import com.github.terrakok.wikwok.data.identity
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -32,6 +36,7 @@ import wikwok.composeapp.generated.resources.*
  */
 @Composable
 fun WikipediaScreen(
+    active: Boolean = true,
     onOpenArticle: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit,
     onOpenDiscussion: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit
 ) {
@@ -39,17 +44,32 @@ fun WikipediaScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val likedArticles by viewModel.likedArticles.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState { uiState.articles.size + 1 }
+    val loader = LocalImageLoader.current
+    val context = LocalPlatformContext.current
+    val settled = uiState.articles.getOrNull(pagerState.settledPage)
+    LaunchedEffect(active, settled?.identity) {
+        if (!active) { viewModel.visibleArticle(null, 0); return@LaunchedEffect }
+        viewModel.visibleArticle(settled, pagerState.settledPage)
+        if (settled != null) { delay(7000); viewModel.meaningfulView(settled) }
+    }
+    LaunchedEffect(active, pagerState.settledPage, uiState.articles.size) {
+        if (active) {
+            uiState.articles.drop(pagerState.settledPage + 1).take(3).forEach { article ->
+                article.thumbnail?.let { loader.enqueue(feedImageRequest(context, it)) }
+            }
+        }
+    }
 
     // Check if we need to load more articles when user scrolls to the end
     val shouldLoadMore by remember {
         derivedStateOf {
             // Load more when we're 3 pages away from the end
-            pagerState.currentPage >= uiState.articles.size - 3
+            pagerState.currentPage >= uiState.articles.size - 6
         }
     }
 
     // Load more articles when needed
-    val readyToLoadMore = shouldLoadMore && !uiState.isLoading && uiState.error == null
+    val readyToLoadMore = active && shouldLoadMore && !uiState.isLoading && uiState.error == null
     LaunchedEffect(readyToLoadMore) {
         if (readyToLoadMore) {
             viewModel.loadMoreArticles()
@@ -114,13 +134,13 @@ fun WikipediaScreen(
                 ) { pageIndex ->
                     if (pageIndex < uiState.articles.size) {
                         val article = uiState.articles[pageIndex]
-                        val isLiked = likedArticles.contains(article.id)
+                        val isLiked = likedArticles.contains(article.identity)
                         WikipediaArticleItem(
                             article = article,
                             modifier = Modifier.fillMaxSize(),
                             isLiked = isLiked,
                             onLikeClick = { viewModel.toggleLike(article) },
-                            onOpenArticle = { onOpenArticle(article) },
+                            onOpenArticle = { viewModel.openedArticle(article); onOpenArticle(article) },
                             onOpenDiscussion = { onOpenDiscussion(article) }
                         )
                     } else if (uiState.error != null) {

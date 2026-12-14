@@ -224,7 +224,7 @@ private fun FeedHub(
                         LikedArticlesScreen(onOpenArticle = { if (active && isSaved) onOpenArticle(it) },
                             onOpenDiscussion = { if (active && isSaved) onOpenDiscussion(it) })
                     } else {
-                        WikipediaScreen(onOpenArticle = { if (active && !isSaved) onOpenArticle(it) },
+                        WikipediaScreen(active = active && !isSaved, onOpenArticle = { if (active && !isSaved) onOpenArticle(it) },
                             onOpenDiscussion = { if (active && !isSaved) onOpenDiscussion(it) })
                     }
                 }

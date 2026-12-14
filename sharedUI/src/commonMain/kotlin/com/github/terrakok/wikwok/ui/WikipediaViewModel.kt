@@ -2,110 +2,132 @@ package com.github.terrakok.wikwok.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.github.terrakok.wikwok.data.EnglishLanguage
-import com.github.terrakok.wikwok.data.Language
-import com.github.terrakok.wikwok.data.LikedArticlesStore
-import com.github.terrakok.wikwok.data.WikipediaArticle
-import com.github.terrakok.wikwok.data.WikipediaService
-import com.github.terrakok.wikwok.data.popularLanguages
+import com.github.terrakok.wikwok.data.*
 import com.russhwolf.settings.Settings
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.Json
+import kotlin.time.TimeSource
 
-/**
- * ViewModel for handling Wikipedia articles pagination
- */
 class WikipediaViewModel(
     private val wikipediaService: WikipediaService,
     private val likedArticlesStore: LikedArticlesStore,
     private val settings: Settings
 ) : ViewModel() {
-
+    private val json = Json { ignoreUnknownKeys = true }
+    private val engine = RecommendationEngine(settings)
     private val _uiState = MutableStateFlow(WikipediaUiState())
     val uiState: StateFlow<WikipediaUiState> = _uiState.asStateFlow()
-
-    // Map of article IDs to their liked status
-    val likedArticles: StateFlow<Set<Int>> = likedArticlesStore.likedArticles
-        .map { list -> list.map { it.id }.toSet() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
-
-    // Language selection state
-    private val _selectedLanguage = MutableStateFlow(savedSelectedLanguage)
-    val selectedLanguage: StateFlow<Language> = _selectedLanguage.asStateFlow()
-
-    private var savedSelectedLanguage: Language
-        get() {
-            return settings.getStringOrNull("selected_language")?.let { str ->
-                Json.decodeFromString<Language>(str)
-            } ?: EnglishLanguage
-        }
-        set(value) {
-            _selectedLanguage.value = value
-            val str = Json.encodeToString(value)
-            settings.putString("selected_language", str)
-        }
-
+    private val likedList = likedArticlesStore.likedArticles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val likedArticles = likedList.map { list -> list.map { it.identity }.toSet() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    private val _selectedLanguage = MutableStateFlow(runCatching {
+        json.decodeFromString<Language>(settings.getString("selected_language", ""))
+    }.getOrDefault(EnglishLanguage))
+    val selectedLanguage = _selectedLanguage.asStateFlow()
+    private var request: Job? = null
+    private var generation = 0
+    private var turn = 0
+    private var visible: WikipediaArticle? = null
+    private var visibleSince = TimeSource.Monotonic.markNow()
+    private var dwellCredited = false
+    private var currentIndex = 0
 
     init {
+        restoreFeed(_selectedLanguage.value)
         loadMoreArticles()
     }
-
-    /**
-     * Changes the selected language and reloads articles
-     */
-    fun changeLanguage(language: Language) {
-        if (savedSelectedLanguage.code != language.code) {
-            savedSelectedLanguage = language
-            _uiState.value = WikipediaUiState() // Reset UI state
-            loadMoreArticles()
-        }
+    private fun restoreFeed(language: Language) {
+        val cached = runCatching { json.decodeFromString<List<WikipediaArticle>>(settings.getString("feed_cache_${language.code}", "[]")) }
+            .getOrDefault(emptyList()).filter { it.language.code == language.code && it.identity !in engine.seenKeys() }
+        _uiState.value = WikipediaUiState(articles = cached.take(24))
     }
-
-    /**
-     * Loads more articles when user scrolls to the end of the list
-     */
+    private fun cacheFeed() {
+        val snapshot = _uiState.value.articles.drop(currentIndex + 1).take(24)
+        runCatching { settings.putString("feed_cache_${_selectedLanguage.value.code}", json.encodeToString(snapshot)) }
+    }
+    fun changeLanguage(language: Language) {
+        if (_selectedLanguage.value.code == language.code) return
+        request?.cancel()
+        generation++
+        visible = null
+        currentIndex = 0
+        _selectedLanguage.value = language
+        settings.putString("selected_language", json.encodeToString(language))
+        restoreFeed(language)
+        loadMoreArticles()
+    }
     fun loadMoreArticles() {
         if (_uiState.value.isLoading) return
-
+        val version = generation
+        val language = _selectedLanguage.value
         _uiState.update { it.copy(isLoading = true, error = null) }
-
-        viewModelScope.launch {
+        request = viewModelScope.launch {
             try {
-                val language = _selectedLanguage.value
-                val newArticles = wikipediaService.getRandomArticles(30, language)
-                _uiState.update { currentState ->
-                    currentState.copy(
-                        articles = currentState.articles + newArticles,
-                        isLoading = false,
-                        error = null
-                    )
+                val known = _uiState.value.articles.map { it.identity }.toSet() + engine.seenKeys()
+                val collected = mutableListOf<WikipediaArticle>()
+                val seed = if (_uiState.value.articles.isEmpty()) null else engine.seed(language, likedList.value, turn++)
+                // Keep discovery alive even when personal interests are strong.
+                val random = wikipediaService.getRandomArticles(if (_uiState.value.articles.isEmpty()) 12 else 20, language)
+                collected += random.filterNot { it.identity in known }
+                if (seed != null) {
+                    try {
+                        val related = wikipediaService.getRelatedArticles(seed.first, seed.second)
+                        val ranked = engine.rank(related.filterNot { it.identity in known }, likedList.value, _uiState.value.articles.takeLast(5))
+                        val exploration = engine.rank(collected, likedList.value, _uiState.value.articles.takeLast(5))
+                        collected.clear()
+                        val a = ranked.toMutableList()
+                        val b = exploration.toMutableList()
+                        while (a.isNotEmpty() || b.isNotEmpty()) {
+                            val next = if (b.isNotEmpty() && (collected.size % 3 == 2 || a.isEmpty())) b.removeAt(0) else a.removeAt(0)
+                            collected.add(next)
+                        }
+                    } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Random articles remain available. */ }
                 }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = e.message) }
+                if (collected.distinctBy { it.identity }.size < 3) {
+                    collected += wikipediaService.getRandomArticles(16, language).filterNot { it.identity in known }
+                }
+                if (version != generation) return@launch
+                val fresh = collected.distinctBy { it.identity }
+                _uiState.update { it.copy(articles = it.articles + fresh, isLoading = false, error = if (fresh.isEmpty()) "No new articles" else null) }
+                cacheFeed()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (version == generation) _uiState.update { it.copy(isLoading = false, error = e.message ?: "Wikipedia unavailable") }
             }
         }
     }
-
-    /**
-     * Toggle like status for an article
-     */
-    fun toggleLike(article: WikipediaArticle) {
-        viewModelScope.launch {
-            likedArticlesStore.toggleLike(article)
+    fun visibleArticle(article: WikipediaArticle?, index: Int) {
+        if (visible?.identity == article?.identity) return
+        val previous = visible
+        if (article != null && previous != null && !dwellCredited && visibleSince.elapsedNow().inWholeMilliseconds < 2200) {
+            engine.feedback(previous, -.4f)
         }
+        visible = article
+        visibleSince = TimeSource.Monotonic.markNow()
+        dwellCredited = false
+        if (article != null) {
+            currentIndex = index
+            engine.impression(article)
+            cacheFeed()
+        }
+    }
+    fun meaningfulView(article: WikipediaArticle) {
+        if (visible?.identity == article.identity && !dwellCredited) {
+            dwellCredited = true
+            engine.feedback(article, 2f)
+        }
+    }
+    fun openedArticle(article: WikipediaArticle) {
+        dwellCredited = true
+        engine.feedback(article, 4f)
+    }
+    fun toggleLike(article: WikipediaArticle) {
+        val alreadyLiked = article.identity in likedArticles.value
+        engine.feedback(article, if (alreadyLiked) -3f else 7f)
+        viewModelScope.launch { likedArticlesStore.toggleLike(article) }
     }
 }
 
-/**
- * UI state for Wikipedia articles screen
- */
 data class WikipediaUiState(
     val articles: List<WikipediaArticle> = emptyList(),
     val isLoading: Boolean = false,

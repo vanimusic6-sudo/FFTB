@@ -143,7 +143,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(Res.string.source_note), color = Color.White.copy(alpha = .64f), fontSize = 12.sp, lineHeight = 17.sp)
                 Spacer(Modifier.height(10.dp))
-                FrostButton(stringResource(Res.string.open_source), { uri.openUri(article.url) })
+
             }
         }
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().backdropGlass(readerHaze, RoundedCornerShape(0.dp)).padding(horizontal = 14.dp, vertical = 8.dp).height(48.dp),
