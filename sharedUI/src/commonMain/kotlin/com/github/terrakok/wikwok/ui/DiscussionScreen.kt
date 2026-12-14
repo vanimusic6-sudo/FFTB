@@ -1,6 +1,7 @@
 package com.github.terrakok.wikwok.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -78,6 +79,11 @@ internal fun DiscussionScreen(article: WikipediaArticle, onBack: () -> Unit) {
                 }
             }
 
+            if (current != null && current.blocks.isNotEmpty()) item(key = "attribution") {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(Res.string.source_note), color = Color.White.copy(alpha = .55f), fontSize = 12.sp,
+                    lineHeight = 17.sp, modifier = Modifier.clickable { uri.openUri(current.url) })
+            }
         }
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().backdropGlass(haze, RoundedCornerShape(0.dp))
             .padding(horizontal = 14.dp, vertical = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {

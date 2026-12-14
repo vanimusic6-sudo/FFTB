@@ -30,6 +30,7 @@ class WikipediaViewModel(
     private var visible: WikipediaArticle? = null
     private var visibleSince = TimeSource.Monotonic.markNow()
     private var dwellCredited = false
+    private val creditedViews = mutableSetOf<String>()
     private var currentIndex = 0
 
     init {
@@ -65,10 +66,10 @@ class WikipediaViewModel(
             try {
                 val known = _uiState.value.articles.map { it.identity }.toSet() + engine.seenKeys()
                 val collected = mutableListOf<WikipediaArticle>()
-                val seed = if (_uiState.value.articles.isEmpty()) null else engine.seed(language, likedList.value, turn++)
+                val seed = if (_uiState.value.articles.size - currentIndex < 3) null else engine.seed(language, likedList.value, turn++)
                 // Keep discovery alive even when personal interests are strong.
                 val random = wikipediaService.getRandomArticles(if (_uiState.value.articles.isEmpty()) 12 else 20, language)
-                collected += random.filterNot { it.identity in known }
+                collected += engine.rank(random.filterNot { it.identity in known }, likedList.value, _uiState.value.articles.takeLast(5))
                 if (seed != null) {
                     try {
                         val related = wikipediaService.getRelatedArticles(seed.first, seed.second)
@@ -83,11 +84,11 @@ class WikipediaViewModel(
                         }
                     } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Random articles remain available. */ }
                 }
-                if (collected.distinctBy { it.identity }.size < 3) {
+                if (collected.isEmpty()) {
                     collected += wikipediaService.getRandomArticles(16, language).filterNot { it.identity in known }
                 }
                 if (version != generation) return@launch
-                val fresh = collected.distinctBy { it.identity }
+                val fresh = collected.distinctBy { it.identity }.filterNot { it.identity in engine.seenKeys() }
                 _uiState.update { it.copy(articles = it.articles + fresh, isLoading = false, error = if (fresh.isEmpty()) "No new articles" else null) }
                 cacheFeed()
             } catch (e: CancellationException) { throw e }
@@ -112,13 +113,14 @@ class WikipediaViewModel(
         }
     }
     fun meaningfulView(article: WikipediaArticle) {
-        if (visible?.identity == article.identity && !dwellCredited) {
+        if (visible?.identity == article.identity && !dwellCredited && creditedViews.add(article.identity)) {
             dwellCredited = true
             engine.feedback(article, 2f)
         }
     }
     fun openedArticle(article: WikipediaArticle) {
         dwellCredited = true
+        creditedViews.add(article.identity)
         engine.feedback(article, 4f)
     }
     fun toggleLike(article: WikipediaArticle) {

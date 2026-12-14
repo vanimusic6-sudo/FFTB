@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Brush
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -141,7 +142,8 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                 }
                 HorizontalDivider(color = Color.White.copy(alpha = .10f))
                 Spacer(Modifier.height(12.dp))
-                Text(stringResource(Res.string.source_note), color = Color.White.copy(alpha = .64f), fontSize = 12.sp, lineHeight = 17.sp)
+                Text(stringResource(Res.string.source_note), color = Color.White.copy(alpha = .64f), fontSize = 12.sp, lineHeight = 17.sp,
+                    modifier = Modifier.clickable { uri.openUri(article.url) })
                 Spacer(Modifier.height(10.dp))
 
             }
