@@ -35,7 +35,7 @@ fun LikedArticlesScreen(onOpenArticle: (com.github.terrakok.wikwok.data.Wikipedi
 
     // Update pager size when articles change
     LaunchedEffect(likedArticles.size) {
-        if (likedArticles.isNotEmpty()) {
+        if (likedArticles.isNotEmpty() && pagerState.currentPage >= likedArticles.size) {
             pagerState.scrollToPage(
                 pagerState.currentPage.coerceAtMost(likedArticles.size - 1)
             )

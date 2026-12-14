@@ -34,6 +34,11 @@ internal object FrostMotion {
     fun <T> settle(): SpringSpec<T> = spring(dampingRatio = .95f, stiffness = 360f)
     fun <T> press(): SpringSpec<T> = spring(dampingRatio = .93f, stiffness = 680f)
     fun <T> fade(): TweenSpec<T> = tween(210, easing = easing)
+    // Equal-depth changes are quick and quiet; a reader is a separate depth.
+    fun <T> tab(): TweenSpec<T> = tween(185, easing = CubicBezierEasing(.2f, .0f, .2f, 1f))
+    fun <T> readerOpen(): TweenSpec<T> = tween(350, easing = CubicBezierEasing(.18f, .72f, .18f, 1f))
+    fun <T> readerClose(): TweenSpec<T> = tween(285, easing = CubicBezierEasing(.32f, .0f, .22f, 1f))
+    fun <T> indicator(): SpringSpec<T> = spring(dampingRatio = .92f, stiffness = 510f)
 }
 
 internal fun Modifier.frost(
@@ -78,14 +83,13 @@ internal fun FrostPress(
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .975f else 1f, FrostMotion.press())
-    val light by animateFloatAsState(if (pressed) .07f else 0f, FrostMotion.fade())
+    val scale = animateFloatAsState(if (pressed) .975f else 1f, FrostMotion.press())
+    val light = animateFloatAsState(if (pressed) .07f else 0f, FrostMotion.fade())
     val surface = if (glass) Modifier.frost(shape, strong, selected) else Modifier.clip(shape)
-    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+    Box(modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value; alpha = 1f - light.value }
         .then(surface)
         .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-        .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-        .graphicsLayer { alpha = 1f - light },
+        .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center, content = content)
 }
 
@@ -100,13 +104,13 @@ internal fun FrostButton(text: String, onClick: () -> Unit, modifier: Modifier =
 @Composable
 internal fun FrostLoading(modifier: Modifier = Modifier) {
     val animation = rememberInfiniteTransition()
-    val phase by animation.animateFloat(0f, 3f, infiniteRepeatable(tween(1150, easing = LinearEasing), RepeatMode.Restart))
+    val phase = animation.animateFloat(0f, 3f, infiniteRepeatable(tween(1150, easing = LinearEasing), RepeatMode.Restart))
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(3) { index ->
-            val distance = kotlin.math.abs(phase - index)
-            val wrap = minOf(distance, 3f - distance)
-            val strength = (1f - wrap).coerceIn(0f, 1f)
             Box(Modifier.size(8.dp).graphicsLayer {
+                val distance = kotlin.math.abs(phase.value - index)
+                val wrap = minOf(distance, 3f - distance)
+                val strength = (1f - wrap).coerceIn(0f, 1f)
                 alpha = .30f + strength * .70f
                 scaleX = .78f + strength * .30f
                 scaleY = scaleX

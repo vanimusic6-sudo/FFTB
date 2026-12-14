@@ -27,6 +27,10 @@ import com.github.terrakok.wikwok.LocalShareService
 import com.github.terrakok.wikwok.data.WikipediaArticle
 import com.github.terrakok.wikwok.wikipediaService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.lazy.itemsIndexed
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import wikwok.composeapp.generated.resources.*
@@ -59,10 +63,11 @@ private fun articleBlocks(text: String): List<ReaderBlock> {
 @Composable
 internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) {
     var attempt by remember(article.url) { mutableIntStateOf(0) }
-    var fullText by remember(article.url) { mutableStateOf<String?>(null) }
+    var fullBlocks by remember(article.url) { mutableStateOf<List<ReaderBlock>?>(null) }
     var loading by remember(article.url) { mutableStateOf(true) }
     var failed by remember(article.url) { mutableStateOf(false) }
-    val blocks = remember(fullText, article.extract) { articleBlocks(fullText ?: article.extract) }
+    val previewBlocks = remember(article.extract) { articleBlocks(article.extract) }
+    val blocks = fullBlocks ?: previewBlocks
     val share = LocalShareService.current
     val uri = LocalUriHandler.current
     val rtl = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr
@@ -71,7 +76,13 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
         loading = true
         failed = false
         try {
-            fullText = wikipediaService.getFullArticle(article)
+            // Let the first modal frame render before starting work. Parse large texts off the UI thread.
+            if (attempt == 0) delay(100)
+            val result = wikipediaService.getFullArticle(article)
+            val parsed = withContext(Dispatchers.Default) { articleBlocks(result) }
+            // Avoid swapping out the preview during the opening transition.
+            if (attempt == 0) delay(250)
+            fullBlocks = parsed
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -92,7 +103,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF171A20))) {
                         AsyncImage(model = article.thumbnail, contentDescription = article.title,
                             imageLoader = LocalImageLoader.current, contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 300.dp))
+                            modifier = Modifier.fillMaxWidth().height(246.dp))
                     }
                 }
             }
@@ -101,19 +112,10 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     Text("Wikipedia · " + article.language.code.uppercase(), color = Color.White.copy(alpha = .66f), fontSize = 13.sp)
                     Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(textDirection = rtl))
-                    AnimatedVisibility(loading, enter = fadeIn(FrostMotion.fade()) + expandVertically(FrostMotion.settle()), exit = fadeOut(FrostMotion.fade()) + shrinkVertically(FrostMotion.settle())) {
-                        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            FrostLoading()
-                            Text(stringResource(Res.string.loading_full), color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
-                        }
-                    }
-                    if (failed) {
-                        Text(stringResource(Res.string.reader_error), color = Color.White.copy(alpha = .8f))
-                        FrostButton(stringResource(Res.string.retry), { attempt++ })
-                    }
+
                 }
             }
-            items(blocks) { block ->
+            itemsIndexed(blocks, key = { index, _ -> "paragraph-$index" }) { _, block ->
                 Text(block.text, color = if (block.heading) Color.White else Color(0xFFDFDFE4),
                     fontSize = if (block.heading) 23.sp else 17.sp,
                     lineHeight = if (block.heading) 29.sp else 27.sp,
@@ -121,7 +123,18 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     modifier = Modifier.fillMaxWidth().padding(top = if (block.heading) 12.dp else 0.dp),
                     style = LocalTextStyle.current.copy(textDirection = rtl))
             }
-            item {
+            item(key = "reader-footer") {
+                if (loading) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FrostLoading()
+                        Text(stringResource(Res.string.loading_full), color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
+                    }
+                }
+                if (failed) {
+                    Text(stringResource(Res.string.reader_error), color = Color.White.copy(alpha = .8f))
+                    FrostButton(stringResource(Res.string.retry), { attempt++ })
+                    Spacer(Modifier.height(12.dp))
+                }
                 HorizontalDivider(color = Color.White.copy(alpha = .10f))
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(Res.string.source_note), color = Color.White.copy(alpha = .64f), fontSize = 12.sp, lineHeight = 17.sp)
@@ -136,6 +149,9 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             }
             Text(stringResource(Res.string.reader), modifier = Modifier.weight(1f).padding(horizontal = 14.dp), color = Color.White,
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.width(34.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.animation.AnimatedVisibility(loading, enter = fadeIn(FrostMotion.fade()), exit = fadeOut(FrostMotion.fade())) { FrostLoading() }
+            }
             FrostPress({ share.share(article.url) }, Modifier.size(44.dp), description = stringResource(Res.string.share), glass = false) {
                 Icon(vectorResource(Res.drawable.ic_share), stringResource(Res.string.share), tint = Color.White)
             }

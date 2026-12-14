@@ -2,6 +2,13 @@ package com.github.terrakok.wikwok
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.spring
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
 import com.github.terrakok.wikwok.ui.FrostMotion
 import com.github.terrakok.wikwok.ui.FrostPress
@@ -115,65 +122,138 @@ fun App(
         ) {
             val backStack = rememberNavBackStack(navSerializationConfig, MainDestination)
             BrowserNavigation(backStack)
-            val chromeHaze = rememberHazeState()
-            Box(Modifier.fillMaxSize()) {
             NavDisplay(
-                modifier = Modifier.fillMaxSize().hazeSource(chromeHaze),
+                modifier = Modifier.fillMaxSize(),
                 backStack = backStack,
-                transitionSpec = { (fadeIn(FrostMotion.fade()) + slideInVertically(FrostMotion.settle()) { it / 8 }) togetherWith fadeOut(FrostMotion.fade()) },
-                popTransitionSpec = { fadeIn(FrostMotion.fade()) togetherWith (fadeOut(FrostMotion.fade()) + slideOutVertically(FrostMotion.settle()) { it / 8 }) },
+                // The reader is a modal-depth destination, not a tab. Keep the hub
+                // opaque underneath throughout both forward and reverse transitions.
+                transitionSpec = {
+                    slideInVertically(animationSpec = FrostMotion.readerOpen()) { it } togetherWith
+                        ExitTransition.KeepUntilTransitionsFinished
+                },
+                popTransitionSpec = {
+                    EnterTransition.None togetherWith slideOutVertically(animationSpec = FrostMotion.readerClose()) { it }
+                },
+                predictivePopTransitionSpec = {
+                    EnterTransition.None togetherWith slideOutVertically(animationSpec = FrostMotion.readerClose()) { it }
+                },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator()
                 ),
                 entryProvider = entryProvider {
                     entry<MainDestination> {
-                        WikipediaScreen(onOpenArticle = { backStack.add(ArticleDestination(it)) })
+                        FeedHub(
+                            active = backStack.lastOrNull() == MainDestination,
+                            onOpenArticle = { article ->
+                                if (backStack.lastOrNull() == MainDestination) backStack.add(ArticleDestination(article))
+                            }
+                        )
                     }
+                    // Retain the old destination key so restored stacks and browser links
+                    // from older versions continue to open instead of failing to deserialize.
                     entry<LikedArticlesDestination> {
-                        LikedArticlesScreen(onOpenArticle = { backStack.add(ArticleDestination(it)) })
+                        FeedHub(
+                            initiallySaved = true,
+                            active = backStack.lastOrNull() == LikedArticlesDestination,
+                            onOpenArticle = { article ->
+                                if (backStack.lastOrNull() == LikedArticlesDestination) backStack.add(ArticleDestination(article))
+                            }
+                        )
                     }
                     entry<ArticleDestination> { destination ->
-                        ArticleReaderScreen(destination.article, onBack = { backStack.removeLastOrNull() })
+                        ArticleReaderScreen(destination.article, onBack = {
+                            if (backStack.lastOrNull() == destination) backStack.removeLastOrNull()
+                        })
                     }
                 }
             )
+        }
+    }
+}
 
-            val isSaved = backStack.lastOrNull() == LikedArticlesDestination
-            if (backStack.lastOrNull() !is ArticleDestination) {
-                Row(
-                    Modifier.align(Alignment.TopStart)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("fftb", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(if (isSaved) Res.string.saved else Res.string.discover),
-                        color = Color.White.copy(alpha = .9f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 22.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center) {
-                    BoxWithConstraints(Modifier.widthIn(max = 260.dp).fillMaxWidth()
-                        .backdropGlass(chromeHaze, RoundedCornerShape(28.dp)).padding(4.dp)) {
-                        val target = if (isSaved) maxWidth / 2 else 0.dp
-                        val indicator by androidx.compose.animation.core.animateDpAsState(target, FrostMotion.settle())
-                        Box(Modifier.width(maxWidth / 2).height(48.dp)
-                            .graphicsLayer { translationX = indicator.toPx() }
-                            .frost(RoundedCornerShape(24.dp), selected = true))
-                        Row(Modifier.fillMaxWidth()) {
-                            FeedTab(stringResource(Res.string.discover), vectorResource(Res.drawable.ic_home), !isSaved, Modifier.weight(1f)) {
-                                if (isSaved) backStack.removeLastOrNull()
-                            }
-                            FeedTab(stringResource(Res.string.saved), vectorResource(if (isSaved) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite), isSaved, Modifier.weight(1f)) {
-                                if (!isSaved) backStack.add(LikedArticlesDestination)
-                            }
-                        }
+@Composable
+private fun FeedHub(
+    active: Boolean,
+    onOpenArticle: (WikipediaArticle) -> Unit,
+    initiallySaved: Boolean = false
+) {
+    var isSaved by rememberSaveable { mutableStateOf(initiallySaved) }
+    val stateHolder = rememberSaveableStateHolder()
+    val chromeHaze = rememberHazeState()
+    val tabBackState = rememberNavigationEventState(NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = tabBackState,
+        isBackEnabled = active && isSaved,
+        onBackCompleted = { isSaved = false }
+    )
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF0A0B0D))) {
+        // Tabs are equal-depth views. Never move or fade the whole navigation shell.
+        // SaveableStateProvider keeps each pager position; the view models belong to
+        // this root entry, so switching tabs does not recreate the feed or refetch it.
+        AnimatedContent(
+            targetState = isSaved,
+            modifier = Modifier.fillMaxSize().hazeSource(chromeHaze),
+            transitionSpec = {
+                (fadeIn(FrostMotion.tab()) togetherWith ExitTransition.KeepUntilTransitionsFinished)
+                    .apply { targetContentZIndex = 1f }
+                    .using(null)
+            },
+            label = "feed-tabs"
+        ) { saved ->
+            stateHolder.SaveableStateProvider(saved) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF0A0B0D))) {
+                    if (saved) {
+                        LikedArticlesScreen(onOpenArticle = { if (active && isSaved) onOpenArticle(it) })
+                    } else {
+                        WikipediaScreen(onOpenArticle = { if (active && !isSaved) onOpenArticle(it) })
                     }
                 }
             }
+        }
+
+        Row(
+            Modifier.align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("fftb", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
+            Spacer(Modifier.width(12.dp))
+            // Fixed header position; only the label changes, not its surrounding layout.
+            AnimatedContent(
+                targetState = isSaved,
+                transitionSpec = { fadeIn(FrostMotion.tab()) togetherWith fadeOut(FrostMotion.tab()) },
+                label = "tab-title"
+            ) { saved ->
+                Text(stringResource(if (saved) Res.string.saved else Res.string.discover),
+                    color = Color.White.copy(alpha = .9f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .padding(horizontal = 22.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            BoxWithConstraints(Modifier.widthIn(max = 260.dp).fillMaxWidth()
+                .backdropGlass(chromeHaze, RoundedCornerShape(28.dp)).padding(4.dp)) {
+                val halfWidth = maxWidth / 2
+                val indicator = androidx.compose.animation.core.animateFloatAsState(
+                    if (isSaved) 1f else 0f, FrostMotion.indicator(), label = "tab-indicator"
+                )
+                Box(Modifier.width(halfWidth).height(48.dp)
+                    .graphicsLayer { translationX = halfWidth.toPx() * indicator.value }
+                    .frost(RoundedCornerShape(24.dp), selected = true))
+                Row(Modifier.fillMaxWidth()) {
+                    FeedTab(stringResource(Res.string.discover), vectorResource(Res.drawable.ic_home), !isSaved, Modifier.weight(1f)) {
+                        if (active) isSaved = false
+                    }
+                    FeedTab(stringResource(Res.string.saved), vectorResource(Res.drawable.ic_favorite), isSaved, Modifier.weight(1f)) {
+                        if (active) isSaved = true
+                    }
+                }
             }
         }
     }
@@ -182,12 +262,12 @@ fun App(
 
 @Composable
 private fun FeedTab(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val tint by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else .62f), FrostMotion.fade())
-    FrostPress(onClick, modifier.height(48.dp), glass = false, description = label) {
+    val tint = animateColorAsState(Color.White.copy(alpha = if (selected) 1f else .62f), FrostMotion.tab(), label = "tab-tint")
+    FrostPress(onClick, modifier.height(48.dp).semantics { this.selected = selected }, glass = false, description = label) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp))
+            Icon(icon, null, tint = tint.value, modifier = Modifier.size(23.dp))
             Spacer(Modifier.height(2.dp))
-            Text(label, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, fontSize = 11.sp)
+            Text(label, color = tint.value, fontWeight = FontWeight.Medium, fontSize = 11.sp)
         }
     }
 }
