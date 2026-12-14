@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.absoluteValue
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -69,9 +70,7 @@ fun WikipediaScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        FrostLoading()
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = stringResource(Res.string.loading),
@@ -96,11 +95,7 @@ fun WikipediaScreen(
                             color = MaterialTheme.colorScheme.error
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        OutlinedButton(
-                            onClick = { viewModel.loadMoreArticles() }
-                        ) {
-                            Text(stringResource(Res.string.retry))
-                        }
+                        FrostButton(stringResource(Res.string.retry), { viewModel.loadMoreArticles() })
                     }
                 }
             }
@@ -111,6 +106,7 @@ fun WikipediaScreen(
                 VerticalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
+                    flingBehavior = PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = FrostMotion.settle()),
                     modifier = Modifier.fillMaxSize(),
                     key = { index -> uiState.articles.getOrNull(index)?.url ?: "loading" }
                 ) { pageIndex ->
@@ -121,7 +117,7 @@ fun WikipediaScreen(
                             article = article,
                             modifier = Modifier.fillMaxSize().graphicsLayer {
                                 val distance = (pagerState.currentPage - pageIndex + pagerState.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
-                                val scale = 1f - .035f * distance
+                                val scale = 1f - .018f * distance
                                 scaleX = scale
                                 scaleY = scale
                             },
@@ -154,11 +150,7 @@ fun WikipediaScreen(
                                     color = MaterialTheme.colorScheme.error
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
-                                OutlinedButton(
-                                    onClick = { viewModel.loadMoreArticles() }
-                                ) {
-                                    Text(stringResource(Res.string.retry))
-                                }
+                                FrostButton(stringResource(Res.string.retry), { viewModel.loadMoreArticles() })
                             }
                         }
                     } else if (uiState.isLoading) {
@@ -166,10 +158,7 @@ fun WikipediaScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(60.dp)
-                            )
+                            FrostLoading()
                         }
                     }
                 }

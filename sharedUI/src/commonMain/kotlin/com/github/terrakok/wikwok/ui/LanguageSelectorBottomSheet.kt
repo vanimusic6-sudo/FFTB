@@ -1,44 +1,32 @@
 package com.github.terrakok.wikwok.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.*
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.github.terrakok.wikwok.data.Language
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import wikwok.composeapp.generated.resources.*
 
-/**
- * Bottom sheet for selecting a language
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LanguageSelectorBottomSheet(
@@ -50,85 +38,56 @@ fun LanguageSelectorBottomSheet(
 ) {
     if (isVisible) {
         var query by remember { mutableStateOf("") }
-        val filtered = remember(query, languages) { languages.filter { it.name.contains(query, true) || it.code.contains(query, true) } }
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-            containerColor = Color(0xFF17191E),
-            contentColor = Color.White,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = org.jetbrains.compose.resources.stringResource(wikwok.composeapp.generated.resources.Res.string.select_language),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    placeholder = { Text(org.jetbrains.compose.resources.stringResource(wikwok.composeapp.generated.resources.Res.string.search_languages)) },
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().padding(16.dp)
-                )
-                LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.heightIn(max = 480.dp)) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val scope = rememberCoroutineScope()
+        val filtered = remember(query, languages, selectedLanguage) {
+            languages.filter { it.name.contains(query, true) || it.code.contains(query, true) ||
+                (it.code == "ru" && "Русский".contains(query, true)) }
+                .sortedByDescending { it.code == selectedLanguage.code }
+        }
+        ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            containerColor = Color(0xFF20232B), contentColor = Color.White,
+            scrimColor = Color.Black.copy(alpha = .45f), dragHandle = null) {
+            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF333741), Color(0xFF181B22))))
+                .padding(horizontal = 18.dp)) {
+                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 16.dp)
+                    .size(width = 36.dp, height = 4.dp).background(Color.White.copy(alpha = .32f), CircleShape))
+                Text(stringResource(Res.string.select_language), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(15.dp))
+                BasicTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                    textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White),
+                    modifier = Modifier.fillMaxWidth().frost(RoundedCornerShape(19.dp), strong = true),
+                    decorationBox = { inner ->
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
+                            if (query.isEmpty()) Text(stringResource(Res.string.search_languages), color = Color.White.copy(alpha = .50f), fontSize = 16.sp)
+                            inner()
+                        }
+                    })
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(contentPadding = PaddingValues(bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.heightIn(max = 440.dp)) {
                     items(filtered, key = { it.code }) { language ->
-                        LanguageItem(
-                            language = language,
-                            isSelected = language.code == selectedLanguage.code,
-                            onClick = { onLanguageSelected(language) }
-                        )
+                        val selected = language.code == selectedLanguage.code
+                        val tint by animateColorAsState(if (selected) Color.White else Color.White.copy(alpha = .5f), FrostMotion.fade())
+                        FrostPress(onClick = {
+                            scope.launch { sheetState.hide(); onLanguageSelected(language) }
+                        }, modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
+                            glass = selected, selected = selected, shape = RoundedCornerShape(19.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(37.dp).frost(RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                                    Text(language.code.uppercase(), color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(13.dp))
+                                Text(if (language.code == "ru") "Русский" else language.name,
+                                    color = Color.White, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f))
+                                if (selected) Text("✓", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
-
-                // Add some space at the bottom for better UX
-                Spacer(modifier = Modifier.height(16.dp))
             }
-        }
-    }
-}
-
-/**
- * Individual language item in the selector
- */
-@Composable
-private fun LanguageItem(
-    language: Language,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (isSelected) Color.White.copy(alpha = .10f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(
-            selected = isSelected,
-            onClick = null
-        )
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column {
-            Text(
-                text = language.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-            )
-
-            Text(
-                text = language.code,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

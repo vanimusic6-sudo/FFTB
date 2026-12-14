@@ -23,6 +23,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clipToBounds
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,10 +53,7 @@ internal fun GlassAction(
     selected: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val tint by animateColorAsState(
-        if (selected) LikePink.copy(alpha = .16f) else Color.Black.copy(alpha = .30f), tween(180)
-    )
-    IconButton(onClick = onClick, modifier = modifier.size(48.dp).clip(CircleShape).background(tint)) { content() }
+    FrostPress(onClick, modifier.size(46.dp), selected = selected, shape = CircleShape) { content() }
 }
 
 @Composable
@@ -69,7 +70,10 @@ fun WikipediaArticleItem(
     val currentToggle by rememberUpdatedState(onLikeClick)
     val share = LocalShareService.current
     val loader = LocalImageLoader.current
-    val likeScale by animateFloatAsState(if (isLiked) 1.12f else 1f, spring(dampingRatio = .58f, stiffness = 430f))
+    val likeScale by animateFloatAsState(if (isLiked) 1.06f else 1f, FrostMotion.settle())
+    val context = LocalPlatformContext.current
+    val cover = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).crossfade(260).build() }
+    val haze = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).size(240).crossfade(false).build() }
     LaunchedEffect(pulse) {
         if (pulse > 0) {
             showHeart = true
@@ -78,10 +82,10 @@ fun WikipediaArticleItem(
         }
     }
 
-    BoxWithConstraints(modifier.background(FeedBlack).clip(RoundedCornerShape(0.dp))) {
-        val hazeHeight = (maxHeight * .46f).coerceIn(220.dp, 420.dp)
+    BoxWithConstraints(modifier.background(FeedBlack).clipToBounds()) {
+        val hazeHeight = (maxHeight * .49f).coerceIn(210.dp, 410.dp)
         AsyncImage(
-            model = article.thumbnail, contentDescription = null, imageLoader = loader,
+            model = cover, contentDescription = null, imageLoader = loader,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().pointerInput(article.url) {
                 detectTapGestures(onDoubleTap = {
@@ -97,31 +101,31 @@ fun WikipediaArticleItem(
             .drawWithContent {
                 drawContent()
                 drawRect(
-                    brush = Brush.verticalGradient(0f to Color.Transparent, .38f to Color.White, 1f to Color.White),
+                    brush = Brush.verticalGradient(0f to Color.Transparent, .20f to Color.White.copy(alpha = .12f), .65f to Color.White, 1f to Color.White),
                     blendMode = BlendMode.DstIn
                 )
             }) {
-            AsyncImage(model = article.thumbnail, contentDescription = null, imageLoader = loader,
+            AsyncImage(model = haze, contentDescription = null, imageLoader = loader,
                 contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter,
-                modifier = Modifier.fillMaxSize().blur(24.dp))
+                modifier = Modifier.fillMaxSize().blur(32.dp))
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color.Black.copy(alpha = .56f),
             .19f to Color.Transparent,
             .40f to Color.Transparent,
-            .64f to Color.Black.copy(alpha = .45f),
-            .82f to Color.Black.copy(alpha = .78f),
+            .64f to Color.Black.copy(alpha = .38f),
+            .82f to Color.Black.copy(alpha = .67f),
             1f to FeedBlack
         )))
         Row(
             Modifier.align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(start = 16.dp, end = 8.dp, bottom = 72.dp)
+                .padding(start = 20.dp, end = 12.dp, bottom = 78.dp)
                 .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                         Text("W", color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -130,39 +134,40 @@ fun WikipediaArticleItem(
                         style = LocalTextStyle.current.copy(shadow = CaptionShadow))
                     Text("·  " + article.language.code.uppercase(), color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
                 }
-                Text(article.title, color = Color.White, fontSize = 25.sp, lineHeight = 29.sp,
+                Text(article.title, color = Color.White, fontSize = 27.sp, lineHeight = 31.sp,
                     fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis,
                     style = LocalTextStyle.current.copy(shadow = CaptionShadow,
                         textDirection = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr))
-                Text(article.extract, color = Color.White.copy(alpha = .96f), fontSize = 15.sp, lineHeight = 21.sp,
-                    maxLines = 4, overflow = TextOverflow.Ellipsis,
+                Text(article.extract, color = Color.White.copy(alpha = .96f), fontSize = 15.sp, lineHeight = 22.sp,
+                    maxLines = if (maxHeight < 600.dp) 3 else 5, overflow = TextOverflow.Ellipsis,
                     style = LocalTextStyle.current.copy(shadow = CaptionShadow,
                         textDirection = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr))
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .15f))
-                    .clickable(onClick = onOpenArticle).heightIn(min = 44.dp).padding(horizontal = 15.dp),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.read_more), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(vectorResource(Res.drawable.ic_arrow_right), null, tint = Color.White, modifier = Modifier.size(18.dp))
+                FrostPress(onOpenArticle, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(50)) {
+                    Row(Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(Res.string.read_more), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(vectorResource(Res.drawable.ic_arrow_right), null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    }
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.padding(bottom = 2.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(bottom = 4.dp)) {
                 ReelAction(stringResource(Res.string.like), onLikeClick) {
                     Icon(vectorResource(if (isLiked) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite),
-                        null, tint = if (isLiked) LikePink else Color.White, modifier = Modifier.size(32.dp)
+                        null, tint = if (isLiked) LikePink else Color.White, modifier = Modifier.size(29.dp)
                             .graphicsLayer { scaleX = likeScale; scaleY = likeScale })
                 }
                 ReelAction(stringResource(Res.string.share), { share.share(article.url) }) {
-                    Icon(vectorResource(Res.drawable.ic_share), null, tint = Color.White, modifier = Modifier.size(30.dp))
+                    Icon(vectorResource(Res.drawable.ic_share), null, tint = Color.White, modifier = Modifier.size(27.dp))
                 }
                 ReelAction(stringResource(Res.string.reader), onOpenArticle) {
-                    Icon(vectorResource(Res.drawable.ic_reader), null, tint = Color.White, modifier = Modifier.size(30.dp))
+                    Icon(vectorResource(Res.drawable.ic_reader), null, tint = Color.White, modifier = Modifier.size(27.dp))
                 }
             }
         }
         AnimatedVisibility(showHeart, modifier = Modifier.align(Alignment.Center),
-            enter = fadeIn(tween(100)) + scaleIn(spring(dampingRatio = .58f, stiffness = 410f), initialScale = .35f),
-            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 1.12f)) {
+            enter = fadeIn(FrostMotion.fade()) + scaleIn(FrostMotion.settle(), initialScale = .58f),
+            exit = fadeOut(FrostMotion.fade()) + scaleOut(FrostMotion.fade(), targetScale = 1.08f)) {
             Icon(vectorResource(Res.drawable.ic_favorite_fill), null, tint = LikePink, modifier = Modifier.size(100.dp))
         }
     }
@@ -171,8 +176,8 @@ fun WikipediaArticleItem(
 @Composable
 private fun ReelAction(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { icon() }
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+        FrostPress(onClick, modifier = Modifier.size(46.dp), description = label, shape = CircleShape) { icon() }
+        Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium,
             style = LocalTextStyle.current.copy(shadow = CaptionShadow))
     }
 }

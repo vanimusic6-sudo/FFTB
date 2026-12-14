@@ -1,6 +1,11 @@
 package com.github.terrakok.wikwok
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import com.github.terrakok.wikwok.ui.FrostMotion
+import com.github.terrakok.wikwok.ui.FrostPress
+import com.github.terrakok.wikwok.ui.frost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,7 +104,11 @@ fun App(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            snackbarHost = { SnackbarHost(snackbarHostState) }
+            snackbarHost = { SnackbarHost(snackbarHostState) { data ->
+                Box(Modifier.padding(16.dp).frost(RoundedCornerShape(22.dp), strong = true).padding(horizontal = 20.dp, vertical = 14.dp)) {
+                    Text(data.visuals.message, color = Color.White, fontSize = 14.sp)
+                }
+            } }
         ) {
             val backStack = rememberNavBackStack(navSerializationConfig, MainDestination)
             BrowserNavigation(backStack)
@@ -107,6 +116,8 @@ fun App(
             NavDisplay(
                 modifier = Modifier.fillMaxSize(),
                 backStack = backStack,
+                transitionSpec = { (fadeIn(FrostMotion.fade()) + slideInVertically(FrostMotion.settle()) { it / 18 }) togetherWith fadeOut(FrostMotion.fade()) },
+                popTransitionSpec = { fadeIn(FrostMotion.fade()) togetherWith (fadeOut(FrostMotion.fade()) + slideOutVertically(FrostMotion.settle()) { it / 18 }) },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator()
@@ -137,17 +148,23 @@ fun App(
                     Text(stringResource(if (isSaved) Res.string.saved else Res.string.discover),
                         color = Color.White.copy(alpha = .9f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xFF090A0C))) {
-                    HorizontalDivider(color = Color.White.copy(alpha = .10f), thickness = 1.dp)
-                    Row(Modifier.fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                        .padding(vertical = 3.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly) {
-                        FeedTab(stringResource(Res.string.discover), vectorResource(Res.drawable.ic_home), !isSaved, Modifier.weight(1f)) {
-                            if (isSaved) backStack.removeLastOrNull()
-                        }
-                        FeedTab(stringResource(Res.string.saved), vectorResource(if (isSaved) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite), isSaved, Modifier.weight(1f)) {
-                            if (!isSaved) backStack.add(LikedArticlesDestination)
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center) {
+                    BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth()
+                        .frost(RoundedCornerShape(27.dp), strong = true).padding(4.dp)) {
+                        val target = if (isSaved) maxWidth / 2 else 0.dp
+                        val indicator by androidx.compose.animation.core.animateDpAsState(target, FrostMotion.settle())
+                        Box(Modifier.offset(x = indicator).width(maxWidth / 2).height(50.dp)
+                            .frost(RoundedCornerShape(23.dp), selected = true))
+                        Row(Modifier.fillMaxWidth()) {
+                            FeedTab(stringResource(Res.string.discover), vectorResource(Res.drawable.ic_home), !isSaved, Modifier.weight(1f)) {
+                                if (isSaved) backStack.removeLastOrNull()
+                            }
+                            FeedTab(stringResource(Res.string.saved), vectorResource(if (isSaved) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite), isSaved, Modifier.weight(1f)) {
+                                if (!isSaved) backStack.add(LikedArticlesDestination)
+                            }
                         }
                     }
                 }
@@ -160,12 +177,13 @@ fun App(
 
 @Composable
 private fun FeedTab(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val tint by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else .62f), tween(180))
-    Column(modifier.clickable(onClick = onClick).height(51.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(25.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, fontSize = 11.sp)
+    val tint by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else .62f), FrostMotion.fade())
+    FrostPress(onClick, modifier.height(50.dp), glass = false, description = label) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp))
+            Spacer(Modifier.height(3.dp))
+            Text(label, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, fontSize = 11.sp)
+        }
     }
 }
 

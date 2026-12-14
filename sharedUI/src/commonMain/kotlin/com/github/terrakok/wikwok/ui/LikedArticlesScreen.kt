@@ -10,6 +10,7 @@ import androidx.compose.material3.Icon
 import wikwok.composeapp.generated.resources.*
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,7 +49,9 @@ fun LikedArticlesScreen(onOpenArticle: (com.github.terrakok.wikwok.data.Wikipedi
         if (likedArticles.isEmpty()) {
             // Show a message when there are no liked articles
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-                Icon(vectorResource(Res.drawable.ic_favorite), null, tint = Color.White.copy(alpha = .8f), modifier = Modifier.size(58.dp))
+                Box(Modifier.size(84.dp).frost(androidx.compose.foundation.shape.RoundedCornerShape(30.dp), strong = true), contentAlignment = Alignment.Center) {
+                    Icon(vectorResource(Res.drawable.ic_favorite), null, tint = Color.White.copy(alpha = .8f), modifier = Modifier.size(42.dp))
+                }
                 Spacer(Modifier.height(20.dp))
                 Text(org.jetbrains.compose.resources.stringResource(Res.string.no_liked_articles), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
@@ -59,6 +62,7 @@ fun LikedArticlesScreen(onOpenArticle: (com.github.terrakok.wikwok.data.Wikipedi
             VerticalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = FrostMotion.settle()),
                 key = { likedArticles[it].url },
                 modifier = Modifier.fillMaxSize()
             ) { pageIndex ->
