@@ -106,7 +106,7 @@ fun WikipediaScreen(
                 VerticalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
-                    flingBehavior = PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = FrostMotion.settle()),
+                    flingBehavior = PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = .93f, stiffness = 400f)),
                     modifier = Modifier.fillMaxSize(),
                     key = { index -> uiState.articles.getOrNull(index)?.url ?: "loading" }
                 ) { pageIndex ->
@@ -115,12 +115,7 @@ fun WikipediaScreen(
                         val isLiked = likedArticles.contains(article.id)
                         WikipediaArticleItem(
                             article = article,
-                            modifier = Modifier.fillMaxSize().graphicsLayer {
-                                val distance = (pagerState.currentPage - pageIndex + pagerState.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
-                                val scale = 1f - .018f * distance
-                                scaleX = scale
-                                scaleY = scale
-                            },
+                            modifier = Modifier.fillMaxSize(),
                             isLiked = isLiked,
                             onLikeClick = { viewModel.toggleLike(article) },
                             onOpenArticle = { onOpenArticle(article) }

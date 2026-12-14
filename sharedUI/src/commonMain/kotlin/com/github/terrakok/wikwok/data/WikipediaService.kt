@@ -7,6 +7,7 @@ import io.ktor.client.request.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -19,7 +20,9 @@ data class WikipediaArticle(
     val url: String,
     val extract: String,
     val thumbnail: String?,
-    val language: Language = EnglishLanguage //the default is here to support previously saved articles
+    val language: Language = EnglishLanguage, // preserve old saved articles
+    val thumbnailWidth: Int? = null,
+    val thumbnailHeight: Int? = null
 )
 
 /**
@@ -86,7 +89,8 @@ class WikipediaService {
                 val extract = page["extract"]?.jsonPrimitive?.content ?: ""
                 val url = page["fullurl"]?.jsonPrimitive?.content ?: "https://en.wikipedia.org/wiki?curid=$id"
 
-                val thumbnail = page["thumbnail"]?.jsonObject?.get("source")?.jsonPrimitive?.content
+                val image = page["thumbnail"]?.jsonObject
+                val thumbnail = image?.get("source")?.jsonPrimitive?.content
 
                 articles.add(
                     WikipediaArticle(
@@ -95,7 +99,9 @@ class WikipediaService {
                         url = url,
                         extract = extract,
                         thumbnail = thumbnail,
-                        language = language
+                        language = language,
+                        thumbnailWidth = image?.get("width")?.jsonPrimitive?.intOrNull,
+                        thumbnailHeight = image?.get("height")?.jsonPrimitive?.intOrNull
                     )
                 )
             }

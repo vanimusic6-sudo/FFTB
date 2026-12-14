@@ -6,6 +6,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.github.terrakok.wikwok.ui.FrostMotion
 import com.github.terrakok.wikwok.ui.FrostPress
 import com.github.terrakok.wikwok.ui.frost
+import com.github.terrakok.wikwok.ui.backdropGlass
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,12 +115,13 @@ fun App(
         ) {
             val backStack = rememberNavBackStack(navSerializationConfig, MainDestination)
             BrowserNavigation(backStack)
+            val chromeHaze = rememberHazeState()
             Box(Modifier.fillMaxSize()) {
             NavDisplay(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().hazeSource(chromeHaze),
                 backStack = backStack,
-                transitionSpec = { (fadeIn(FrostMotion.fade()) + slideInVertically(FrostMotion.settle()) { it / 18 }) togetherWith fadeOut(FrostMotion.fade()) },
-                popTransitionSpec = { fadeIn(FrostMotion.fade()) togetherWith (fadeOut(FrostMotion.fade()) + slideOutVertically(FrostMotion.settle()) { it / 18 }) },
+                transitionSpec = { (fadeIn(FrostMotion.fade()) + slideInVertically(FrostMotion.settle()) { it / 8 }) togetherWith fadeOut(FrostMotion.fade()) },
+                popTransitionSpec = { fadeIn(FrostMotion.fade()) togetherWith (fadeOut(FrostMotion.fade()) + slideOutVertically(FrostMotion.settle()) { it / 8 }) },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator()
@@ -143,21 +147,22 @@ fun App(
                         .padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("fftb", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
-                    Spacer(Modifier.width(14.dp))
+                    Text("fftb", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
+                    Spacer(Modifier.width(12.dp))
                     Text(stringResource(if (isSaved) Res.string.saved else Res.string.discover),
-                        color = Color.White.copy(alpha = .9f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        color = Color.White.copy(alpha = .9f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                    .padding(horizontal = 22.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center) {
-                    BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth()
-                        .frost(RoundedCornerShape(27.dp), strong = true).padding(4.dp)) {
+                    BoxWithConstraints(Modifier.widthIn(max = 260.dp).fillMaxWidth()
+                        .backdropGlass(chromeHaze, RoundedCornerShape(28.dp)).padding(4.dp)) {
                         val target = if (isSaved) maxWidth / 2 else 0.dp
                         val indicator by androidx.compose.animation.core.animateDpAsState(target, FrostMotion.settle())
-                        Box(Modifier.offset(x = indicator).width(maxWidth / 2).height(50.dp)
-                            .frost(RoundedCornerShape(23.dp), selected = true))
+                        Box(Modifier.width(maxWidth / 2).height(48.dp)
+                            .graphicsLayer { translationX = indicator.toPx() }
+                            .frost(RoundedCornerShape(24.dp), selected = true))
                         Row(Modifier.fillMaxWidth()) {
                             FeedTab(stringResource(Res.string.discover), vectorResource(Res.drawable.ic_home), !isSaved, Modifier.weight(1f)) {
                                 if (isSaved) backStack.removeLastOrNull()
@@ -178,10 +183,10 @@ fun App(
 @Composable
 private fun FeedTab(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val tint by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else .62f), FrostMotion.fade())
-    FrostPress(onClick, modifier.height(50.dp), glass = false, description = label) {
+    FrostPress(onClick, modifier.height(48.dp), glass = false, description = label) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp))
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Text(label, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, fontSize = 11.sp)
         }
     }

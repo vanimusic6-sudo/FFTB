@@ -47,9 +47,9 @@ fun LanguageSelectorBottomSheet(
         }
         ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            containerColor = Color(0xFF20232B), contentColor = Color.White,
+            containerColor = Color(0xFF202124), contentColor = Color.White,
             scrimColor = Color.Black.copy(alpha = .45f), dragHandle = null) {
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF333741), Color(0xFF181B22))))
+            Column(Modifier.fillMaxWidth().background(Color(0xFF202124))
                 .padding(horizontal = 18.dp)) {
                 Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 16.dp)
                     .size(width = 36.dp, height = 4.dp).background(Color.White.copy(alpha = .32f), CircleShape))
@@ -75,7 +75,7 @@ fun LanguageSelectorBottomSheet(
                         }, modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
                             glass = selected, selected = selected, shape = RoundedCornerShape(19.dp)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(37.dp).frost(RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(37.dp), contentAlignment = Alignment.Center) {
                                     Text(language.code.uppercase(), color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Spacer(Modifier.width(13.dp))

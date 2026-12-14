@@ -62,7 +62,7 @@ fun LikedArticlesScreen(onOpenArticle: (com.github.terrakok.wikwok.data.Wikipedi
             VerticalPager(
                 state = pagerState,
                 beyondViewportPageCount = 1,
-                flingBehavior = PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = FrostMotion.settle()),
+                flingBehavior = PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = .93f, stiffness = 400f)),
                 key = { likedArticles[it].url },
                 modifier = Modifier.fillMaxSize()
             ) { pageIndex ->

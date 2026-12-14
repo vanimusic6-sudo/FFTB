@@ -4,6 +4,8 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -79,25 +81,15 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
         }
     }
 
-    Column(Modifier.fillMaxSize().background(FeedBlack)
+    val readerHaze = rememberHazeState()
+    Box(Modifier.fillMaxSize().background(FeedBlack)
         .windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).height(48.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            FrostPress(onBack, Modifier.size(44.dp), description = stringResource(Res.string.back)) {
-                Icon(vectorResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back), tint = Color.White)
-            }
-            Text(stringResource(Res.string.reader), modifier = Modifier.weight(1f).padding(horizontal = 14.dp), color = Color.White,
-                fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            FrostPress({ share.share(article.url) }, Modifier.size(44.dp), description = stringResource(Res.string.share)) {
-                Icon(vectorResource(Res.drawable.ic_share), stringResource(Res.string.share), tint = Color.White)
-            }
-        }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp, top = 14.dp),
+        LazyColumn(Modifier.fillMaxSize().hazeSource(readerHaze),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp, top = 78.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (article.thumbnail != null) {
                 item {
-                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFF171A20))) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF171A20))) {
                         AsyncImage(model = article.thumbnail, contentDescription = article.title,
                             imageLoader = LocalImageLoader.current, contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 300.dp))
@@ -107,10 +99,10 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Wikipedia · " + article.language.code.uppercase(), color = Color.White.copy(alpha = .66f), fontSize = 13.sp)
-                    Text(article.title, color = Color.White, fontSize = 32.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
+                    Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(textDirection = rtl))
                     AnimatedVisibility(loading, enter = fadeIn(FrostMotion.fade()) + expandVertically(FrostMotion.settle()), exit = fadeOut(FrostMotion.fade()) + shrinkVertically(FrostMotion.settle())) {
-                        Row(Modifier.frost(RoundedCornerShape(18.dp), strong = true).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             FrostLoading()
                             Text(stringResource(Res.string.loading_full), color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
                         }
@@ -137,5 +129,17 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                 FrostButton(stringResource(Res.string.open_source), { uri.openUri(article.url) })
             }
         }
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().backdropGlass(readerHaze, RoundedCornerShape(0.dp)).padding(horizontal = 14.dp, vertical = 8.dp).height(48.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            FrostPress(onBack, Modifier.size(44.dp), description = stringResource(Res.string.back), glass = false) {
+                Icon(vectorResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back), tint = Color.White)
+            }
+            Text(stringResource(Res.string.reader), modifier = Modifier.weight(1f).padding(horizontal = 14.dp), color = Color.White,
+                fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            FrostPress({ share.share(article.url) }, Modifier.size(44.dp), description = stringResource(Res.string.share), glass = false) {
+                Icon(vectorResource(Res.drawable.ic_share), stringResource(Res.string.share), tint = Color.White)
+            }
+        }
+
     }
 }

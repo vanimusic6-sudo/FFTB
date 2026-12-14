@@ -21,13 +21,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.ExperimentalHazeApi
 
 // Shared visual and motion vocabulary. No continuous blur pass on controls.
 internal object FrostMotion {
-    val easing = CubicBezierEasing(.2f, .75f, .23f, 1f)
-    fun <T> settle(): SpringSpec<T> = spring(dampingRatio = .84f, stiffness = 245f)
-    fun <T> press(): SpringSpec<T> = spring(dampingRatio = .86f, stiffness = 520f)
-    fun <T> fade(): TweenSpec<T> = tween(280, easing = easing)
+    val easing = CubicBezierEasing(.2f, 0f, 0f, 1f)
+    fun <T> settle(): SpringSpec<T> = spring(dampingRatio = .95f, stiffness = 360f)
+    fun <T> press(): SpringSpec<T> = spring(dampingRatio = .93f, stiffness = 680f)
+    fun <T> fade(): TweenSpec<T> = tween(210, easing = easing)
 }
 
 internal fun Modifier.frost(
@@ -35,19 +41,29 @@ internal fun Modifier.frost(
     strong: Boolean = false,
     selected: Boolean = false
 ): Modifier {
-    val top = when {
-        selected -> Color(0xFF777C89).copy(alpha = .42f)
-        strong -> Color(0xFF353943).copy(alpha = .97f)
-        else -> Color.White.copy(alpha = .18f)
+    val fill = when {
+        selected -> Color.White.copy(alpha = .14f)
+        strong -> Color(0xFF25272B)
+        else -> Color.White.copy(alpha = .09f)
     }
-    val bottom = when {
-        selected -> Color(0xFF3B3F4B).copy(alpha = .56f)
-        strong -> Color(0xFF191B22).copy(alpha = .97f)
-        else -> Color(0xFF20232B).copy(alpha = .36f)
-    }
-    return clip(shape).background(Brush.verticalGradient(listOf(top, bottom)))
-        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .22f), Color.White.copy(alpha = .055f))), shape)
+    return clip(shape).background(fill)
 }
+
+// Source-backed glass: the source is captured once and only these surfaces are filtered.
+// Older devices receive the Haze fallback tint rather than costly software effects.
+@OptIn(ExperimentalHazeApi::class)
+internal fun Modifier.backdropGlass(state: HazeState, shape: Shape, radius: androidx.compose.ui.unit.Dp = 22.dp): Modifier =
+    clip(shape).hazeEffect(
+        state = state,
+        style = HazeStyle(
+            backgroundColor = Color(0xFF141518),
+            tint = HazeTint(Color(0xFF15161A).copy(alpha = .53f)),
+            blurRadius = radius,
+            noiseFactor = .035f
+        )
+    ) {
+        inputScale = HazeInputScale.Fixed(.5f)
+    }
 
 @Composable
 internal fun FrostPress(
@@ -62,14 +78,14 @@ internal fun FrostPress(
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .94f else 1f, FrostMotion.press())
-    val light by animateFloatAsState(if (pressed) .10f else 0f, FrostMotion.fade())
+    val scale by animateFloatAsState(if (pressed) .975f else 1f, FrostMotion.press())
+    val light by animateFloatAsState(if (pressed) .07f else 0f, FrostMotion.fade())
     val surface = if (glass) Modifier.frost(shape, strong, selected) else Modifier.clip(shape)
     Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
         .then(surface)
         .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
         .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
-        .background(Color.White.copy(alpha = light)),
+        .graphicsLayer { alpha = 1f - light },
         contentAlignment = Alignment.Center, content = content)
 }
 
