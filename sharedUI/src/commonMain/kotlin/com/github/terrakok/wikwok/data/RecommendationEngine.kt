@@ -3,7 +3,11 @@ package com.github.terrakok.wikwok.data
 import com.russhwolf.settings.Settings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlin.math.ln
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal val WikipediaArticle.identity: String get() = if (source == EducationSource.WIKIPEDIA) "${language.code}:$id" else "${source.name}:${language.code}:${externalId ?: id.toString()}"
 
@@ -23,7 +27,7 @@ internal data class InterestProfile(
 )
 
 /** Bounded, on-device profile. Scores are language-specific; no remote tracking. */
-internal class RecommendationEngine(private val settings: Settings) {
+internal class RecommendationEngine(private val settings: Settings, private val scope: CoroutineScope) {
     private val json = Json { ignoreUnknownKeys = true }
     private var profile = runCatching { settings.getStringOrNull("fftb_interests_v2")?.let { json.decodeFromString<InterestProfile>(it) } ?: InterestProfile(seen = json.decodeFromString<InterestProfile>(settings.getString("fftb_interests_v1", "{}")).seen) }.getOrDefault(InterestProfile())
     private fun features(article: WikipediaArticle): List<String> {
@@ -31,8 +35,14 @@ internal class RecommendationEngine(private val settings: Settings) {
         val words = article.title.lowercase().map { if (it.isLetter()) it else ' ' }.joinToString("").split(' ').filter { it.length >= 4 }.take(5).map { "w:" + article.language.code + ":" + it }
         return (categories + words).distinct()
     }
+    private var write: Job? = null
     private fun persist() {
-        runCatching { settings.putString("fftb_interests_v2", json.encodeToString(InterestProfile.serializer(), profile)) }
+        val snapshot = profile
+        write?.cancel()
+        write = scope.launch(Dispatchers.Default) {
+            delay(180)
+            runCatching { settings.putString("fftb_interests_v2", json.encodeToString(InterestProfile.serializer(), snapshot)) }
+        }
     }
     fun impression(article: WikipediaArticle) {
         profile = profile.copy(seen = (profile.seen.filterNot { it == article.identity } + article.identity).takeLast(600))

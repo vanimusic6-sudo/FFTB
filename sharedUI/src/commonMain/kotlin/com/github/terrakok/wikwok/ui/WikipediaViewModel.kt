@@ -6,6 +6,7 @@ import com.github.terrakok.wikwok.data.*
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.Json
 import kotlin.time.TimeSource
 
@@ -15,7 +16,7 @@ class WikipediaViewModel(
     private val settings: Settings
 ) : ViewModel() {
     private val json = Json { ignoreUnknownKeys = true }
-    private val engine = RecommendationEngine(settings)
+    private val engine = RecommendationEngine(settings, viewModelScope)
     private val _uiState = MutableStateFlow(WikipediaUiState())
     val uiState: StateFlow<WikipediaUiState> = _uiState.asStateFlow()
     private val likedList = likedArticlesStore.likedArticles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -104,17 +105,30 @@ class WikipediaViewModel(
                     }
                 }
                 supervisorScope {
-                    val main = async { safe { wikipediaService.getEditorialArticles(language, batchTurn) } }
-                    val theme = async { safe { wikipediaService.getTopicArticles(language, batchTurn) } }
+                    // Independent providers: the first useful results arrive immediately,
+                    // even if the main request is slow. Related candidates are only used
+                    // after gathering exploration, preserving their per-batch quota.
+                    val results = Channel<Pair<Int, List<WikipediaArticle>>>(4)
                     val others = sourcesFor(language).filter { it != EducationSource.WIKIPEDIA }
                     val chosen = others.getOrNull(batchTurn % others.size.coerceAtLeast(1))
-                    val catalog = async { if (chosen != null) safe { wikipediaService.getRandomArticles(12, language, chosen, batchTurn) } else emptyList() }
                     val seed = engine.seed(language, likedList.value, batchTurn)
-                    val similar = async { if (seed != null) safe { wikipediaService.getRelatedArticles(seed.first, seed.second) } else emptyList() }
-                    val editorial = main.await()
-                    // First useful results should not wait on optional providers.
-                    publish(editorial, limit = 8)
-                    publish(editorial + theme.await() + catalog.await(), similar.await(), limit = (16 - added).coerceAtLeast(2))
+                    launch { results.send(0 to safe { wikipediaService.getEditorialArticles(language, batchTurn) }) }
+                    launch { results.send(1 to safe { wikipediaService.getTopicArticles(language, batchTurn) }) }
+                    launch { results.send(2 to if (chosen != null) safe { wikipediaService.getRandomArticles(12, language, chosen, batchTurn) } else emptyList()) }
+                    launch { results.send(3 to if (seed != null) safe { wikipediaService.getRelatedArticles(seed.first, seed.second) } else emptyList()) }
+                    val discovery = mutableListOf<WikipediaArticle>()
+                    var related = emptyList<WikipediaArticle>()
+                    repeat(4) {
+                        val (kind, items) = results.receive()
+                        if (kind == 3) related = items
+                        else {
+                            discovery += items
+                            if (added == 0 && discovery.count { discoveryEligible(it, it.editorial) } >= 4)
+                                publish(discovery, limit = 8)
+                        }
+                    }
+                    results.close()
+                    publish(discovery, related, limit = (16 - added).coerceAtLeast(2))
                 }
                 if (added < 4) {
                     val extra = safe { wikipediaService.getTopicArticles(language, batchTurn + 5) }
