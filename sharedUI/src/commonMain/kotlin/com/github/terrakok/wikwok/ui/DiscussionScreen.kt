@@ -81,7 +81,7 @@ internal fun DiscussionScreen(article: WikipediaArticle, onBack: () -> Unit) {
 
             if (current != null && current.blocks.isNotEmpty()) item(key = "attribution") {
                 Spacer(Modifier.height(12.dp))
-                Text(stringResource(Res.string.source_note), color = Color.White.copy(alpha = .55f), fontSize = 12.sp,
+                Text(article.source.labelFor(article.language) + " · CC BY-SA", color = Color.White.copy(alpha = .55f), fontSize = 12.sp,
                     lineHeight = 17.sp, modifier = Modifier.clickable { uri.openUri(current.url) })
             }
         }

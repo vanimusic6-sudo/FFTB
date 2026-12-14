@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.ln
 
-internal val WikipediaArticle.identity: String get() = "${language.code}:$id"
+internal val WikipediaArticle.identity: String get() = if (source == EducationSource.WIKIPEDIA) "${language.code}:$id" else "${source.name}:${language.code}:${externalId ?: id.toString()}"
 
 internal fun usefulCategory(value: String): Boolean {
     val v = value.substringAfter(':').lowercase()
@@ -18,54 +18,55 @@ internal fun usefulCategory(value: String): Boolean {
 internal data class InterestProfile(
     val weights: Map<String, Float> = emptyMap(),
     val seen: List<String> = emptyList(),
-    val seeds: List<WikipediaArticle> = emptyList()
+    val seeds: List<WikipediaArticle> = emptyList(),
+    val evidence: Map<String, Float> = emptyMap()
 )
 
 /** Bounded, on-device profile. Scores are language-specific; no remote tracking. */
 internal class RecommendationEngine(private val settings: Settings) {
     private val json = Json { ignoreUnknownKeys = true }
-    private var profile = runCatching { json.decodeFromString<InterestProfile>(settings.getString("fftb_interests_v1", "{}")) }.getOrDefault(InterestProfile())
+    private var profile = runCatching { settings.getStringOrNull("fftb_interests_v2")?.let { json.decodeFromString<InterestProfile>(it) } ?: InterestProfile(seen = json.decodeFromString<InterestProfile>(settings.getString("fftb_interests_v1", "{}")).seen) }.getOrDefault(InterestProfile())
     private fun features(article: WikipediaArticle): List<String> {
         val categories = article.categories.filter(::usefulCategory).map { "c:" + article.language.code + ":" + it.lowercase() }
         val words = article.title.lowercase().map { if (it.isLetter()) it else ' ' }.joinToString("").split(' ').filter { it.length >= 4 }.take(5).map { "w:" + article.language.code + ":" + it }
         return (categories + words).distinct()
     }
     private fun persist() {
-        runCatching { settings.putString("fftb_interests_v1", json.encodeToString(InterestProfile.serializer(), profile)) }
+        runCatching { settings.putString("fftb_interests_v2", json.encodeToString(InterestProfile.serializer(), profile)) }
     }
     fun impression(article: WikipediaArticle) {
         profile = profile.copy(seen = (profile.seen.filterNot { it == article.identity } + article.identity).takeLast(600))
         persist()
     }
     fun feedback(article: WikipediaArticle, amount: Float) {
-        val weights = profile.weights.mapValues { it.value * .995f }.toMutableMap()
+        val weights = profile.weights.mapValues { it.value * .98f }.toMutableMap()
         val features = features(article)
-        features.forEach { key ->
-            val contribution = if (key.startsWith("c:")) amount else amount * .55f
-            weights[key] = ((weights[key] ?: 0f) + contribution).coerceIn(-8f, 24f)
-        }
-        val seeds = if (amount >= 2f) (listOf(article) + profile.seeds.filterNot { it.identity == article.identity }).take(18) else profile.seeds
-        profile = profile.copy(weights = weights.entries.sortedByDescending { kotlin.math.abs(it.value) }.take(350).associate { it.toPair() }, seeds = seeds)
+        val evidence = profile.evidence.toMutableMap()
+        val before = evidence[article.identity] ?: 0f
+        val after = (before + amount).coerceIn(-1f, 3f)
+        features.forEach { key -> weights[key] = ((weights[key] ?: 0f) + (after - before) / kotlin.math.sqrt(features.size.coerceAtLeast(1).toFloat())).coerceIn(-3f, 5f) }
+        evidence[article.identity] = after
+        val seeds = if (after >= .8f) (listOf(article.copy(fullText = null)) + profile.seeds.filterNot { it.identity == article.identity }).take(24)
+            else profile.seeds.filterNot { it.identity == article.identity }
+        profile = profile.copy(weights = weights.entries.sortedByDescending { kotlin.math.abs(it.value) }.take(300).associate { it.toPair() },
+            seeds = seeds, evidence = evidence.entries.toList().takeLast(250).associate { it.toPair() })
         persist()
     }
     fun seenKeys() = profile.seen.toSet()
     fun seed(language: Language, likes: List<WikipediaArticle>, turn: Int): Pair<WikipediaArticle, String?>? {
-        val pool = (likes.asReversed() + profile.seeds).filter { it.language.code == language.code }.distinctBy { it.identity }.take(10)
-        if (pool.isEmpty()) return null
-        val seed = pool[turn % pool.size]
-        val categories = seed.categories.filter(::usefulCategory).sortedByDescending {
-            profile.weights["c:${language.code}:${it.lowercase()}"] ?: 0f
-        }.take(5)
-        return seed to categories.getOrNull(if (categories.isEmpty()) 0 else (turn / pool.size) % categories.size)
+        val pool = (likes.asReversed() + profile.seeds).filter { it.language.code == language.code && it.source.isWiki }.distinctBy { it.identity }.take(24)
+        val supported = pool.filter { a -> pool.any { b -> b.identity != a.identity && relatedTopics(a, b) } }
+        if (supported.isEmpty()) return null
+        return supported[turn % supported.size] to null
     }
     fun rank(candidates: List<WikipediaArticle>, liked: List<WikipediaArticle>, recent: List<WikipediaArticle>): List<WikipediaArticle> {
         val likedFeatures = liked.takeLast(30).flatMap(::features).groupingBy { it }.eachCount()
         fun score(article: WikipediaArticle): Float {
             val keys = features(article)
-            val interest = keys.sumOf { ((profile.weights[it] ?: 0f) + (likedFeatures[it] ?: 0) * 2f).toDouble() }.toFloat()
+            val interest = keys.sumOf { ((profile.weights[it] ?: 0f) + (likedFeatures[it] ?: 0).coerceAtMost(3) * .35f).toDouble() }.toFloat()
             val quality = ln(article.extract.length.coerceIn(45, 800).toDouble()).toFloat() * .65f
-            val overlap = recent.takeLast(5).count { other -> other.categories.intersect(article.categories.toSet()).isNotEmpty() }
-            return interest / kotlin.math.sqrt(keys.size.coerceAtLeast(1).toFloat()) + quality - overlap * 1.2f
+            val overlap = recent.takeLast(5).count { relatedTopics(it, article) }
+            return (interest / keys.size.coerceAtLeast(1)).coerceIn(-2f, 2f) + quality - overlap * 1.2f
         }
         val remaining = candidates.distinctBy { it.identity }.sortedByDescending(::score).toMutableList()
         val result = mutableListOf<WikipediaArticle>()
@@ -77,4 +78,58 @@ internal class RecommendationEngine(private val settings: Settings) {
         }
         return result
     }
+}
+
+private val topicTerms = mapOf(
+    "space" to listOf("astronom", "planet", "galax", "nebula", "космос", "астроном", "планет", "галактик"),
+    "biology" to listOf("biology", "species", "animal", "plant", "genus", "биолог", "растени", "животн", "насеком"),
+    "technology" to listOf("comput", "software", "engineer", "technology", "программ", "компьют", "технолог", "инженер"),
+    "history" to listOf("history", "ancient", "archaeolog", "истори", "древн", "археолог"),
+    "geography" to listOf("geograph", "municipal", "district", "village", "settlement", "географ", "район", "посел", "деревн", "город"),
+    "art" to listOf("painting", "sculpture", "artist", "music", "искусств", "живопис", "скульптур", "музык"),
+    "physics" to listOf("physics", "chemical", "quantum", "mathemat", "физик", "хими", "квант", "математ"),
+    "society" to listOf("politic", "government", "econom", "society", "политик", "правительств", "эконом", "обществ")
+)
+internal fun topicOf(a: WikipediaArticle): String {
+    if (a.source == EducationSource.NASA) return "space"
+    if (a.source == EducationSource.ARTIC) return "art"
+    if (a.source == EducationSource.WIKIVOYAGE) return "geography"
+    val text = (a.categories.joinToString(" ") + " " + a.title + " " + a.extract.take(500)).lowercase()
+    return topicTerms.entries.map { (topic, terms) -> topic to terms.count { text.contains(it) } }
+        .maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first ?: "other"
+}
+internal fun relatedTopics(a: WikipediaArticle, b: WikipediaArticle): Boolean {
+    val ac = a.categories.filter(::usefulCategory).map { it.substringAfter(':').lowercase() }.toSet()
+    val bc = b.categories.filter(::usefulCategory).map { it.substringAfter(':').lowercase() }.toSet()
+    if (ac.intersect(bc).isNotEmpty()) return true
+    fun words(a: WikipediaArticle) = (a.title + " " + a.extract.take(420)).lowercase().map { if (it.isLetter()) it else ' ' }.joinToString("").split(' ').filter { it.length >= 5 }.toSet()
+    val aw = words(a); val bw = words(b)
+    val common = aw.intersect(bw).size
+    if (common >= 3 && common.toFloat() / minOf(aw.size, bw.size).coerceAtLeast(1) >= .26f) return true
+    val topic = topicOf(a)
+    return topic != "other" && topic == topicOf(b)
+}
+internal fun diverseBatch(ranked: List<WikipediaArticle>, related: List<WikipediaArticle>, recent: List<WikipediaArticle>, limit: Int = 12): List<WikipediaArticle> {
+    val personalIds = related.map { it.identity }.toSet()
+    val pool = (ranked + related.take(2)).distinctBy { it.identity }.toMutableList()
+    val out = mutableListOf<WikipediaArticle>()
+    var personalized = 0
+    while (out.size < limit && pool.isNotEmpty()) {
+        val history = (recent + out).takeLast(3)
+        val valid = pool.filter { a ->
+            (!personalIds.contains(a.identity) || personalized < 2) &&
+                history.none { relatedTopics(it, a) } &&
+                (recent.takeLast(9) + out).count { relatedTopics(it, a) } < 3
+        }
+        if (valid.isEmpty()) break
+        val lastSource = history.lastOrNull()?.source
+        val repeatedSource = history.takeLast(2).size == 2 && history.takeLast(2).all { it.source == lastSource }
+        val candidates = if (repeatedSource) valid.filter { it.source != lastSource }.ifEmpty { valid } else valid
+        val wantPersonal = out.size % 5 == 3 && personalized < 2
+        val next = if (wantPersonal) candidates.firstOrNull { it.identity in personalIds } ?: candidates.first()
+            else candidates.firstOrNull { it.identity !in personalIds } ?: candidates.first()
+        if (next.identity in personalIds) personalized++
+        out.add(next); pool.remove(next)
+    }
+    return out
 }

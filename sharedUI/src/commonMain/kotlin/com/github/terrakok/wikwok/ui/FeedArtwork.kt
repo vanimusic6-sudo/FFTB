@@ -63,7 +63,7 @@ internal class FeedArtworkRepository {
     private val locks = Array(12) { Mutex() }
     private val concurrent = Semaphore(2)
     private val cache = linkedMapOf<String, FeedArtwork>()
-    private var rateLimitedSince: TimeSource.Monotonic.ValueTimeMark? = null
+    private val rateLimitedSince = mutableMapOf<String, TimeSource.Monotonic.ValueTimeMark>()
 
     suspend fun load(context: PlatformContext, loader: ImageLoader, article: WikipediaArticle): FeedArtwork? {
         val key = article.identity
@@ -71,7 +71,8 @@ internal class FeedArtworkRepository {
             guard.withLock { cache[key] }?.let { return@withLock it }
             concurrent.withPermit {
                 // Serve cached covers but stop making new requests during a CDN throttle.
-                if (guard.withLock { rateLimitedSince?.elapsedNow()?.inWholeSeconds?.let { it < 60 } == true }) return@withPermit null
+                val host = article.thumbnail?.substringAfter("://")?.substringBefore('/') ?: ""
+                if (guard.withLock { rateLimitedSince[host]?.elapsedNow()?.inWholeSeconds?.let { it < 60 } == true }) return@withPermit null
                 val attempted = mutableSetOf<String>()
                 var limited = false
                 suspend fun decode(raw: String?): FeedArtwork? {
@@ -83,7 +84,7 @@ internal class FeedArtworkRepository {
                             val error = result.throwable
                             Log.w { "Artwork decode failed for $key: " + error.message.orEmpty().take(180) }
                             if (error.message.orEmpty().contains("429")) {
-                                guard.withLock { rateLimitedSince = TimeSource.Monotonic.markNow() }
+                                guard.withLock { rateLimitedSince[host] = TimeSource.Monotonic.markNow() }
                                 limited = true
                             }
                         }
@@ -102,10 +103,10 @@ internal class FeedArtworkRepository {
                     catch (_: Exception) { null }
 
                 var result = decode(article.thumbnail)
-                if (result == null && !limited) {
+                if (result == null && !limited && article.source.isWiki) {
                     result = decode(alternative(500))
                 }
-                if (result == null && !limited) {
+                if (result == null && !limited && article.source.isWiki) {
                     delay(600)
                     result = decode(alternative(250))
                 }

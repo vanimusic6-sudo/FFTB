@@ -115,7 +115,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             }
             item(key = "title") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Wikipedia · " + article.language.code.uppercase(), color = Color.White.copy(alpha = .66f), fontSize = 13.sp)
+                    Text(article.source.labelFor(article.language) + " · " + article.language.code.uppercase(), color = Color.White.copy(alpha = .66f), fontSize = 13.sp)
                     Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(textDirection = rtl))
 
@@ -143,7 +143,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                 }
                 HorizontalDivider(color = Color.White.copy(alpha = .10f))
                 Spacer(Modifier.height(12.dp))
-                Text(stringResource(Res.string.source_note), color = Color.White.copy(alpha = .64f), fontSize = 12.sp, lineHeight = 17.sp,
+                Text(article.attribution ?: article.source.labelFor(article.language) + " · CC BY-SA", color = Color.White.copy(alpha = .64f), fontSize = 12.sp, lineHeight = 17.sp,
                     modifier = Modifier.clickable { uri.openUri(article.url) })
                 Spacer(Modifier.height(10.dp))
 

@@ -184,9 +184,9 @@ fun WikipediaArticleItem(
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("W", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    Text(if (article.source.isWiki) "W" else if (article.source.name == "NASA") "N" else "A", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(shadow = CaptionShadow))
-                    Text("Wikipedia", color = Color.White.copy(alpha = .84f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    Text(article.source.labelFor(article.language), color = Color.White.copy(alpha = .84f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                         style = LocalTextStyle.current.copy(shadow = CaptionShadow))
                     Text("·  " + article.language.code.uppercase(), color = Color.White.copy(alpha = .65f), fontSize = 11.sp)
                 }
@@ -218,7 +218,7 @@ fun WikipediaArticleItem(
                             scaleX = sideScale.value; scaleY = sideScale.value
                         })
                 }
-                FrostPress(onOpenDiscussion, Modifier.size(48.dp), description = stringResource(Res.string.discussion), glass = false, shape = CircleShape) {
+                if (article.source.isWiki) FrostPress(onOpenDiscussion, Modifier.size(48.dp), description = stringResource(Res.string.discussion), glass = false, shape = CircleShape) {
                     Icon(vectorResource(Res.drawable.ic_discussion), null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
                 FrostPress({ share.share(article.url) }, Modifier.size(48.dp), description = stringResource(Res.string.share), glass = false, shape = CircleShape) {
