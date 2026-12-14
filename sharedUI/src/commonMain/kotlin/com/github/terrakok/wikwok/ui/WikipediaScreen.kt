@@ -60,20 +60,13 @@ fun WikipediaScreen(
         }
     }
 
-    // Check if we need to load more articles when user scrolls to the end
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            // Load more when we're 3 pages away from the end
-            pagerState.currentPage >= uiState.articles.size - 6
-        }
-    }
-
-    // Load more articles when needed
-    val readyToLoadMore = active && shouldLoadMore && !uiState.isLoading && uiState.error == null
-    LaunchedEffect(readyToLoadMore) {
-        if (readyToLoadMore) {
-            viewModel.loadMoreArticles()
-        }
+    // Key on queue size and position, not on a boolean that can stay true
+    // across two successive batches. Errors are retried with bounded backoff.
+    val nearEnd = pagerState.currentPage >= uiState.articles.size - 6
+    LaunchedEffect(active, nearEnd, uiState.articles.size, uiState.isLoading, uiState.error) {
+        if (!active || !nearEnd || uiState.isLoading) return@LaunchedEffect
+        if (uiState.error == null) viewModel.loadMoreArticles()
+        else { delay(1800); viewModel.retryAutomatically() }
     }
 
     LaunchedEffect(uiState.articles.size) {
@@ -178,6 +171,10 @@ fun WikipediaScreen(
                         ) {
                             FrostLoading()
                         }
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            FrostButton(stringResource(Res.string.retry), { viewModel.loadMoreArticles() })
+                        }
                     }
                 }
             }
@@ -186,6 +183,13 @@ fun WikipediaScreen(
         // Language selector bottom sheet
         var isBottomSheetVisible by remember { mutableStateOf(false) }
         val selectedLanguage by viewModel.selectedLanguage.collectAsStateWithLifecycle()
+        var previousLanguage by remember { mutableStateOf(selectedLanguage.code) }
+        LaunchedEffect(selectedLanguage.code) {
+            if (previousLanguage != selectedLanguage.code) {
+                previousLanguage = selectedLanguage.code
+                pagerState.scrollToPage(0)
+            }
+        }
 
         LanguageSelectorBottomSheet(
             isVisible = isBottomSheetVisible,

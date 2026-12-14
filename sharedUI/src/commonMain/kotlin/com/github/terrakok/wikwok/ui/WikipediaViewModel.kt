@@ -32,6 +32,7 @@ class WikipediaViewModel(
     private var dwellCredited = false
     private val creditedViews = mutableSetOf<String>()
     private var currentIndex = 0
+    private var automaticRetries = 0
 
     init {
         restoreFeed(_selectedLanguage.value)
@@ -50,12 +51,19 @@ class WikipediaViewModel(
         if (_selectedLanguage.value.code == language.code) return
         request?.cancel()
         generation++
+        automaticRetries = 0
         visible = null
         currentIndex = 0
         _selectedLanguage.value = language
         settings.putString("selected_language", json.encodeToString(language))
         restoreFeed(language)
         loadMoreArticles()
+    }
+    fun retryAutomatically() {
+        if (automaticRetries < 2 && !_uiState.value.isLoading) {
+            automaticRetries++
+            loadMoreArticles()
+        }
     }
     fun loadMoreArticles() {
         if (_uiState.value.isLoading) return
@@ -71,7 +79,7 @@ class WikipediaViewModel(
                 val recent = _uiState.value.articles.takeLast(9)
                 val seed = if (_uiState.value.articles.size - currentIndex >= 3) engine.seed(language, likedList.value, batchTurn) else null
                 suspend fun safe(block: suspend () -> List<WikipediaArticle>): List<WikipediaArticle> =
-                    try { withTimeoutOrNull(11000) { block() }.orEmpty() }
+                    try { withTimeoutOrNull(8500) { block() }.orEmpty() }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { emptyList() }
                 val results = supervisorScope {
@@ -85,12 +93,13 @@ class WikipediaViewModel(
                 val available = results.first.filterNot { it.identity in known }
                 val similar = results.second.filterNot { it.identity in known }
                 var fresh = diverseBatch(engine.rank(available, likedList.value, recent), engine.rank(similar, likedList.value, recent), recent)
-                if (fresh.size < 3) {
+                if (fresh.isEmpty()) {
                     val extra = safe { wikipediaService.getRandomArticles(20, language) }.filterNot { it.identity in known }
                     fresh = diverseBatch(engine.rank(available + extra, likedList.value, recent), similar, recent)
                 }
                 if (version != generation) return@launch
                 fresh = fresh.filterNot { it.identity in engine.seenKeys() }
+                if (fresh.isNotEmpty()) automaticRetries = 0
                 _uiState.update { it.copy(articles = it.articles + fresh, isLoading = false, error = if (fresh.isEmpty()) "No new articles" else null) }
                 cacheFeed()
             } catch (e: CancellationException) { throw e }

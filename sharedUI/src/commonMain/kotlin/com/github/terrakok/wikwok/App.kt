@@ -57,6 +57,7 @@ import com.github.terrakok.wikwok.data.WikipediaService
 import com.github.terrakok.wikwok.theme.AppTheme
 import com.github.terrakok.wikwok.ui.LikedArticlesScreen
 import com.github.terrakok.wikwok.ui.WikipediaScreen
+import com.github.terrakok.wikwok.ui.StudyScreen
 import com.russhwolf.settings.Settings
 import io.github.xxfast.kstore.KStore
 import kotlinx.coroutines.launch
@@ -194,14 +195,14 @@ private fun FeedHub(
     onOpenDiscussion: (WikipediaArticle) -> Unit,
     initiallySaved: Boolean = false
 ) {
-    var isSaved by rememberSaveable { mutableStateOf(initiallySaved) }
+    var tab by rememberSaveable { mutableIntStateOf(if (initiallySaved) 2 else 0) }
     val stateHolder = rememberSaveableStateHolder()
     val chromeHaze = rememberHazeState()
     val tabBackState = rememberNavigationEventState(NavigationEventInfo.None)
     NavigationBackHandler(
         state = tabBackState,
-        isBackEnabled = active && isSaved,
-        onBackCompleted = { isSaved = false }
+        isBackEnabled = active && tab != 0,
+        onBackCompleted = { tab = 0 }
     )
 
     Box(Modifier.fillMaxSize().background(Color(0xFF0A0B0D))) {
@@ -209,7 +210,7 @@ private fun FeedHub(
         // SaveableStateProvider keeps each pager position; the view models belong to
         // this root entry, so switching tabs does not recreate the feed or refetch it.
         AnimatedContent(
-            targetState = isSaved,
+            targetState = tab,
             modifier = Modifier.fillMaxSize().hazeSource(chromeHaze),
             transitionSpec = {
                 (fadeIn(FrostMotion.tab()) togetherWith ExitTransition.KeepUntilTransitionsFinished)
@@ -217,15 +218,16 @@ private fun FeedHub(
                     .using(null)
             },
             label = "feed-tabs"
-        ) { saved ->
-            stateHolder.SaveableStateProvider(saved) {
+        ) { selectedTab ->
+            stateHolder.SaveableStateProvider(selectedTab) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF0A0B0D))) {
-                    if (saved) {
-                        LikedArticlesScreen(onOpenArticle = { if (active && isSaved) onOpenArticle(it) },
-                            onOpenDiscussion = { if (active && isSaved) onOpenDiscussion(it) })
-                    } else {
-                        WikipediaScreen(active = active && !isSaved, onOpenArticle = { if (active && !isSaved) onOpenArticle(it) },
-                            onOpenDiscussion = { if (active && !isSaved) onOpenDiscussion(it) })
+                    when (selectedTab) {
+                        2 -> LikedArticlesScreen(onOpenArticle = { if (active && tab == 2) onOpenArticle(it) },
+                            onOpenDiscussion = { if (active && tab == 2) onOpenDiscussion(it) })
+                        1 -> StudyScreen()
+                        else -> WikipediaScreen(active = active && tab == 0,
+                            onOpenArticle = { if (active && tab == 0) onOpenArticle(it) },
+                            onOpenDiscussion = { if (active && tab == 0) onOpenDiscussion(it) })
                     }
                 }
             }
@@ -241,11 +243,11 @@ private fun FeedHub(
             Spacer(Modifier.width(12.dp))
             // Fixed header position; only the label changes, not its surrounding layout.
             AnimatedContent(
-                targetState = isSaved,
+                targetState = tab,
                 transitionSpec = { fadeIn(FrostMotion.tab()) togetherWith fadeOut(FrostMotion.tab()) },
                 label = "tab-title"
-            ) { saved ->
-                Text(stringResource(if (saved) Res.string.saved else Res.string.discover),
+            ) { selectedTab ->
+                Text(stringResource(when (selectedTab) { 1 -> Res.string.study; 2 -> Res.string.saved; else -> Res.string.discover }),
                     color = Color.White.copy(alpha = .9f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
@@ -255,21 +257,24 @@ private fun FeedHub(
                 .padding(horizontal = 22.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
-            BoxWithConstraints(Modifier.widthIn(max = 260.dp).fillMaxWidth()
+            BoxWithConstraints(Modifier.widthIn(max = 338.dp).fillMaxWidth()
                 .backdropGlass(chromeHaze, RoundedCornerShape(28.dp)).padding(4.dp)) {
-                val halfWidth = maxWidth / 2
+                val tabWidth = maxWidth / 3
                 val indicator = androidx.compose.animation.core.animateFloatAsState(
-                    if (isSaved) 1f else 0f, FrostMotion.indicator(), label = "tab-indicator"
+                    tab.toFloat(), FrostMotion.indicator(), label = "tab-indicator"
                 )
-                Box(Modifier.width(halfWidth).height(48.dp)
-                    .graphicsLayer { translationX = halfWidth.toPx() * indicator.value }
+                Box(Modifier.width(tabWidth).height(48.dp)
+                    .graphicsLayer { translationX = tabWidth.toPx() * indicator.value }
                     .frost(RoundedCornerShape(24.dp), selected = true))
                 Row(Modifier.fillMaxWidth()) {
-                    FeedTab(stringResource(Res.string.discover), vectorResource(if (isSaved) Res.drawable.ic_home else Res.drawable.ic_home_fill), !isSaved, Modifier.weight(1f)) {
-                        if (active) isSaved = false
+                    FeedTab(stringResource(Res.string.discover), vectorResource(if (tab == 0) Res.drawable.ic_home_fill else Res.drawable.ic_home), tab == 0, Modifier.weight(1f)) {
+                        if (active) tab = 0
                     }
-                    FeedTab(stringResource(Res.string.saved), vectorResource(if (isSaved) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite), isSaved, Modifier.weight(1f)) {
-                        if (active) isSaved = true
+                    FeedTab(stringResource(Res.string.study), vectorResource(Res.drawable.ic_study), tab == 1, Modifier.weight(1f)) {
+                        if (active) tab = 1
+                    }
+                    FeedTab(stringResource(Res.string.saved), vectorResource(if (tab == 2) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite), tab == 2, Modifier.weight(1f)) {
+                        if (active) tab = 2
                     }
                 }
             }

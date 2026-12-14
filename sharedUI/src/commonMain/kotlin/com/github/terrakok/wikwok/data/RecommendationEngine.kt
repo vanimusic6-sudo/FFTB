@@ -124,10 +124,17 @@ internal fun diverseBatch(ranked: List<WikipediaArticle>, related: List<Wikipedi
                 history.none { relatedTopics(it, a) } &&
                 (recent.takeLast(9) + out).count { relatedTopics(it, a) } < 3
         }
-        if (valid.isEmpty()) break
+        // Exploration can relax diversity when the candidate pool is exhausted.
+        // Never relax the personalized quota or let related search results fill the tail.
+        val eligible = if (valid.isNotEmpty()) valid else {
+            val exploration = pool.filterNot { it.identity in personalIds }
+            val relaxed = exploration.filter { a -> history.takeLast(1).none { relatedTopics(it, a) } }
+            relaxed.ifEmpty { exploration }
+        }
+        if (eligible.isEmpty()) break
         val lastSource = history.lastOrNull()?.source
         val repeatedSource = history.takeLast(2).size == 2 && history.takeLast(2).all { it.source == lastSource }
-        val allowed = if (repeatedSource) valid.filter { it.source != lastSource }.ifEmpty { valid } else valid
+        val allowed = if (repeatedSource) eligible.filter { it.source != lastSource }.ifEmpty { eligible } else eligible
         val sourceCounts = (recent.takeLast(6) + out).groupingBy { it.source }.eachCount()
         val candidates = allowed.sortedBy { sourceCounts[it.source] ?: 0 }
         val wantPersonal = out.size % 5 == 3 && personalized < 2
