@@ -31,9 +31,10 @@ private data class StudyCard(val unit: StudyUnit, val kind: StudyKind, val quest
 
 @Composable
 internal fun StudyScreen() {
+    var session by rememberSaveable { mutableIntStateOf(0) }
     var subjectName by rememberSaveable { mutableStateOf(settings.getString("study_subject", StudySubject.COMPUTING.name)) }
     val subject = StudySubject.entries.firstOrNull { it.name == subjectName } ?: StudySubject.COMPUTING
-    val units = remember(subject) {
+    val units = remember(subject, session) {
         studyCatalog.filter { it.subject == subject }.sortedByDescending {
             studyPriority(settings.getInt("study_correct_${it.id}", 0), settings.getInt("study_attempts_${it.id}", 0))
         }
@@ -58,7 +59,7 @@ internal fun StudyScreen() {
                 }
             }
         }
-        key(subject) {
+        key(subject, session) {
             val pager = rememberPagerState { cards.size }
             val scope = rememberCoroutineScope()
             val uri = LocalUriHandler.current
@@ -89,8 +90,9 @@ internal fun StudyScreen() {
                             Text("Внешний ролик · без автоматического запуска", color = Color.White.copy(alpha = .55f), fontSize = 13.sp)
                         }
                     }
-                    FrostButton(if (index + 1 < cards.size) "Дальше" else "К началу", {
-                        scope.launch { pager.animateScrollToPage(if (index + 1 < cards.size) index + 1 else 0, animationSpec = FrostMotion.settle()) }
+                    FrostButton(if (index + 1 < cards.size) "Дальше" else "Повторить с учётом ошибок", {
+                        if (index + 1 < cards.size) scope.launch { pager.animateScrollToPage(index + 1, animationSpec = FrostMotion.settle()) }
+                        else session++
                     }, Modifier.fillMaxWidth())
                 }
             }

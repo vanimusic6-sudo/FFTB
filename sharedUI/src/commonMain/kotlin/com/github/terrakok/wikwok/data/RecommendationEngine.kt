@@ -98,11 +98,14 @@ internal fun topicOf(a: WikipediaArticle): String {
     return topicTerms.entries.map { (topic, terms) -> topic to terms.count { text.contains(it) } }
         .maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first ?: "other"
 }
+private val genericTopicWords = setOf("about", "which", "their", "these", "those", "other", "first", "known", "being",
+    "detailed", "educational", "properties", "article", "information", "который", "которые", "является", "также",
+    "находится", "других", "первый", "известен", "составляет", "согласно", "статья", "сведения")
 internal fun relatedTopics(a: WikipediaArticle, b: WikipediaArticle): Boolean {
     val ac = a.categories.filter(::usefulCategory).map { it.substringAfter(':').lowercase() }.toSet()
     val bc = b.categories.filter(::usefulCategory).map { it.substringAfter(':').lowercase() }.toSet()
     if (ac.intersect(bc).isNotEmpty()) return true
-    fun words(a: WikipediaArticle) = (a.title + " " + a.extract.take(420)).lowercase().map { if (it.isLetter()) it else ' ' }.joinToString("").split(' ').filter { it.length >= 5 }.toSet()
+    fun words(a: WikipediaArticle) = (a.title + " " + a.extract.take(420)).lowercase().map { if (it.isLetter()) it else ' ' }.joinToString("").split(' ').filter { it.length >= 5 && it !in genericTopicWords }.toSet()
     val aw = words(a); val bw = words(b)
     val common = aw.intersect(bw).size
     if (common >= 3 && common.toFloat() / minOf(aw.size, bw.size).coerceAtLeast(1) >= .26f) return true

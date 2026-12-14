@@ -34,6 +34,14 @@ class DiverseFeedTest {
         assertEquals(other.identity, result.first().identity)
     }
 
+    @Test fun sparsePoolStillProducesDiscoveryWithoutPersonalizationFlood() {
+        val previous = listOf(article(1, "astronomy"), article(2, "astronomy"), article(3, "astronomy"))
+        val candidates = (10..17).map { article(it, "astronomy") }
+        val personalized = (30..40).map { article(it, "astronomy") }
+        val result = diverseBatch(candidates, personalized, previous)
+        assertEquals(candidates.map { it.identity }.toSet(), result.map { it.identity }.toSet())
+    }
+
     @Test fun idsAreSourceSpecific() {
         assertNotEquals(article(42, "painting").identity, article(42, "painting", EducationSource.ARTIC).identity)
     }

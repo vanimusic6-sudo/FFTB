@@ -79,7 +79,7 @@ class WikipediaViewModel(
                 val recent = _uiState.value.articles.takeLast(9)
                 val seed = if (_uiState.value.articles.size - currentIndex >= 3) engine.seed(language, likedList.value, batchTurn) else null
                 suspend fun safe(block: suspend () -> List<WikipediaArticle>): List<WikipediaArticle> =
-                    try { withTimeoutOrNull(8500) { block() }.orEmpty() }
+                    try { withTimeoutOrNull(10000) { block() }.orEmpty() }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { emptyList() }
                 val results = supervisorScope {
