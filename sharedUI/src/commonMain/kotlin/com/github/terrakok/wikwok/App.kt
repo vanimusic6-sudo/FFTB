@@ -2,6 +2,16 @@ package com.github.terrakok.wikwok
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.github.terrakok.wikwok.ui.GlassWhite
+import wikwok.composeapp.generated.resources.ic_family_star
+import wikwok.composeapp.generated.resources.ic_favorite_fill
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -49,7 +59,7 @@ internal val Log = Logger(
         platformLogWriter(),
         minSeverity = Severity.Info
     ),
-    tag = "WikWok"
+    tag = "FFTB"
 )
 
 internal val LocalImageLoader = compositionLocalOf<ImageLoader> { error("ImageLoader not provided") }
@@ -91,7 +101,9 @@ fun App(
         ) {
             val backStack = rememberNavBackStack(navSerializationConfig, MainDestination)
             BrowserNavigation(backStack)
+            Box(Modifier.fillMaxSize()) {
             NavDisplay(
+                modifier = Modifier.fillMaxSize(),
                 backStack = backStack,
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
@@ -107,42 +119,52 @@ fun App(
                 }
             )
 
-            val isBackVisible = backStack.size > 1
-
+            val isSaved = backStack.size > 1
             Row(
-                modifier = Modifier
-                    .padding(16.dp)
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                    )
-                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(50))
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AnimatedVisibility(isBackVisible) {
-                    IconButton(
-                        modifier = Modifier.size(24.dp),
-                        onClick = { backStack.removeLastOrNull() }
-                    ) {
-                        Icon(
-                            imageVector = vectorResource(Res.drawable.ic_arrow_back),
-                            contentDescription = "Back",
-                            tint = Color.White
-                        )
-                    }
+                Text("FFTB", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Spacer(Modifier.width(10.dp))
+                Text(if (isSaved) "Saved" else "Discover", color = Color.White.copy(alpha = .76f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+
+            val navShape = RoundedCornerShape(26.dp)
+            Row(
+                Modifier.align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .widthIn(max = 420.dp).fillMaxWidth()
+                    .clip(navShape).background(Color(0xFF101218).copy(alpha = .94f))
+                    .border(1.dp, GlassWhite, navShape).padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                FeedTab("Discover", vectorResource(Res.drawable.ic_family_star), !isSaved, Modifier.weight(1f)) {
+                    if (isSaved) backStack.removeLastOrNull()
                 }
-                Text(
-                    text = stringResource(Res.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
+                FeedTab("Saved", vectorResource(Res.drawable.ic_favorite_fill), isSaved, Modifier.weight(1f)) {
+                    if (!isSaved) backStack.add(LikedArticlesDestination)
+                }
+            }
             }
         }
     }
 }
 
+
+@Composable
+private fun FeedTab(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val background by animateColorAsState(if (selected) Color.White.copy(alpha = .14f) else Color.Transparent, tween(200))
+    val shape = RoundedCornerShape(21.dp)
+    Row(modifier.clip(shape).background(background).clickable(onClick = onClick).height(48.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Color.White.copy(alpha = if (selected) 1f else .65f), modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = Color.White.copy(alpha = if (selected) 1f else .65f), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 13.sp)
+    }
+}
 
 @Serializable
 @SerialName("main")

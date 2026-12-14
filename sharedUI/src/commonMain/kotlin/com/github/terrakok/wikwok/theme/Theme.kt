@@ -1,32 +1,24 @@
 package com.github.terrakok.wikwok.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import com.materialkolor.PaletteStyle
-import com.materialkolor.rememberDynamicColorScheme
+
+private val FeedColors = darkColorScheme(
+    primary = Color(0xFFEDEDF2), onPrimary = Color(0xFF101218),
+    secondary = Color(0xFFFF9BB8),
+    background = Color(0xFF0C0D10), onBackground = Color.White,
+    surface = Color(0xFF101218), onSurface = Color.White,
+    surfaceVariant = Color(0xFF24262E), onSurfaceVariant = Color(0xFFC6C7CF),
+    outline = Color(0xFF5C606C)
+)
 
 @Composable
 internal fun AppTheme(
     onThemeChanged: @Composable (isDark: Boolean) -> Unit,
     content: @Composable () -> Unit
 ) {
-    val systemIsDark = isSystemInDarkTheme()
-    val scheme = rememberDynamicColorScheme(
-        seedColor = Color(0xFF5FBA9A),
-        isDark = systemIsDark,
-        isAmoled = false,
-        style = PaletteStyle.Monochrome
-    )
-    onThemeChanged(!systemIsDark)
-    MaterialTheme(
-        colorScheme = scheme,
-        content = { Surface(content = content) }
-    )
+    // Existing platform callbacks use true for dark system-bar icons.
+    onThemeChanged(false)
+    MaterialTheme(colorScheme = FeedColors, content = { Surface(content = content) })
 }

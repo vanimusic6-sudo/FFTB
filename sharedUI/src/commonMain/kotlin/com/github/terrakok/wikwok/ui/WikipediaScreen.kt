@@ -1,6 +1,8 @@
 package com.github.terrakok.wikwok.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.absoluteValue
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -44,22 +46,15 @@ fun WikipediaScreen(
     }
 
     // Load more articles when needed
-    val readyToLoadMore = shouldLoadMore && !uiState.isLoading
+    val readyToLoadMore = shouldLoadMore && !uiState.isLoading && uiState.error == null
     LaunchedEffect(readyToLoadMore) {
         if (readyToLoadMore) {
             viewModel.loadMoreArticles()
         }
     }
 
-    // Update pager size when articles change
     LaunchedEffect(uiState.articles.size) {
-        if (uiState.articles.isNotEmpty()) {
-            pagerState.animateScrollToPage(
-                pagerState.currentPage.coerceAtMost(uiState.articles.size - 1)
-            )
-        } else {
-            pagerState.scrollToPage(0)
-        }
+        if (uiState.articles.isEmpty()) pagerState.scrollToPage(0)
     }
 
     Box(
@@ -116,14 +111,20 @@ fun WikipediaScreen(
                 VerticalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    key = { index -> uiState.articles.getOrNull(index)?.url ?: "loading" }
                 ) { pageIndex ->
                     if (pageIndex < uiState.articles.size) {
                         val article = uiState.articles[pageIndex]
                         val isLiked = likedArticles.contains(article.id)
                         WikipediaArticleItem(
                             article = article,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                val distance = (pagerState.currentPage - pageIndex + pagerState.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
+                                val scale = 1f - .035f * distance
+                                scaleX = scale
+                                scaleY = scale
+                            },
                             isLiked = isLiked,
                             onLikeClick = { viewModel.toggleLike(article) }
                         )
@@ -189,58 +190,13 @@ fun WikipediaScreen(
             onDismiss = { isBottomSheetVisible = false }
         )
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(16.dp)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        GlassAction(
+            modifier = Modifier.align(Alignment.TopEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(top = 8.dp, end = 16.dp),
+            onClick = { isBottomSheetVisible = true }
         ) {
-            val uriHandler = LocalUriHandler.current
-            // App page button
-            IconButton(
-                modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(50))
-                    .size(36.dp),
-                onClick = { uriHandler.openUri("https://github.com/terrakok/Wikwok") }
-            ) {
-                Icon(
-                    modifier = Modifier.size(24.dp),
-                    imageVector = vectorResource(Res.drawable.ic_family_star),
-                    contentDescription = "App page",
-                    tint = Color.White
-                )
-            }
-
-            // Language selector button
-            IconButton(
-                modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(50))
-                    .size(36.dp),
-                onClick = { isBottomSheetVisible = true }
-            ) {
-                Text(
-                    text = selectedLanguage.code.uppercase(),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            // Favorites button
-            IconButton(
-                modifier = Modifier
-                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(50))
-                    .size(36.dp),
-                onClick = { onLikedArticlesClick() }
-            ) {
-                Icon(
-                    modifier = Modifier.size(24.dp),
-                    imageVector = vectorResource(Res.drawable.ic_favorite_fill),
-                    contentDescription = "Favorites",
-                    tint = Color.White
-                )
-            }
+            Text(selectedLanguage.code.uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
         }
-
     }
 }

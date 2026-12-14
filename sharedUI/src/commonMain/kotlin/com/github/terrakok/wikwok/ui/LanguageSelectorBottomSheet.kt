@@ -1,6 +1,16 @@
 package com.github.terrakok.wikwok.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,9 +48,13 @@ fun LanguageSelectorBottomSheet(
     onDismiss: () -> Unit
 ) {
     if (isVisible) {
+        var query by remember { mutableStateOf("") }
+        val filtered = remember(query, languages) { languages.filter { it.name.contains(query, true) || it.code.contains(query, true) } }
         ModalBottomSheet(
             onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+            shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+            containerColor = Color(0xFF17191E),
+            contentColor = Color.White,
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             Column(
@@ -53,8 +67,15 @@ fun LanguageSelectorBottomSheet(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
-                LazyColumn {
-                    items(languages) { language ->
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    placeholder = { Text("Search languages") },
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp)
+                )
+                LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.heightIn(max = 480.dp)) {
+                    items(filtered, key = { it.code }) { language ->
                         LanguageItem(
                             language = language,
                             isSelected = language.code == selectedLanguage.code,
@@ -82,13 +103,15 @@ private fun LanguageItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (isSelected) Color.White.copy(alpha = .10f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(
             selected = isSelected,
-            onClick = onClick
+            onClick = null
         )
 
         Spacer(modifier = Modifier.width(16.dp))

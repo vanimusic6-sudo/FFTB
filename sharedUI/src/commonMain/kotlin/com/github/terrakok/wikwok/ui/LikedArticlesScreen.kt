@@ -1,7 +1,13 @@
 package com.github.terrakok.wikwok.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.compose.resources.vectorResource
+import androidx.compose.material3.Icon
+import wikwok.composeapp.generated.resources.*
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -29,7 +35,7 @@ fun LikedArticlesScreen() {
     // Update pager size when articles change
     LaunchedEffect(likedArticles.size) {
         if (likedArticles.isNotEmpty()) {
-            pagerState.animateScrollToPage(
+            pagerState.scrollToPage(
                 pagerState.currentPage.coerceAtMost(likedArticles.size - 1)
             )
         }
@@ -41,15 +47,19 @@ fun LikedArticlesScreen() {
     ) {
         if (likedArticles.isEmpty()) {
             // Show a message when there are no liked articles
-            Text(
-                text = "No liked articles yet",
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
+                Icon(vectorResource(Res.drawable.ic_favorite), null, tint = Color.White.copy(alpha = .8f), modifier = Modifier.size(58.dp))
+                Spacer(Modifier.height(20.dp))
+                Text("Nothing saved yet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(8.dp))
+                Text("Like an article in Discover to find it here.", color = Color.White.copy(alpha = .65f), textAlign = TextAlign.Center)
+            }
         } else {
             // TikTok-like fullscreen pager using VerticalPager
             VerticalPager(
                 state = pagerState,
+                beyondViewportPageCount = 1,
+                key = { likedArticles[it].url },
                 modifier = Modifier.fillMaxSize()
             ) { pageIndex ->
                 val article = likedArticles[pageIndex]

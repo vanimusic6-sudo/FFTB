@@ -13,9 +13,9 @@ android {
         minSdk = 23
         targetSdk = 37
 
-        applicationId = "com.github.terrakok.wikwok.androidApp"
-        versionCode = 6
-        versionName = "1.0.5"
+        applicationId = "com.fftb.app"
+        versionCode = 1
+        versionName = "0.1.0"
     }
 
     signingConfigs {
