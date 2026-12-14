@@ -139,15 +139,21 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                             Text(stringResource(Res.string.original_text), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
-                    if (!original) Text(stringResource(Res.string.digest_note), color = Color.White.copy(alpha = .55f), fontSize = 12.sp, lineHeight = 17.sp)
+                    if (!original && blocks.isNotEmpty()) Text(stringResource(Res.string.digest_note), color = Color.White.copy(alpha = .55f), fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
             if (!original && blocks.isEmpty() && !loading) item(key = "digest-unavailable") {
                 Text(stringResource(Res.string.digest_unavailable), color = Color.White.copy(alpha = .8f), fontSize = 15.sp)
                 FrostButton(stringResource(Res.string.original_text), { original = true }, Modifier.fillMaxWidth())
             }
-            itemsIndexed(blocks, key = { index, _ -> "${if (original) "original" else "digest"}-$index" }) { _, block ->
-                Text(block.text, color = if (block.heading) Color.White else Color(0xFFDFDFE4),
+            itemsIndexed(blocks, key = { index, _ -> "${if (original) "original" else "digest"}-$index" }) { index, block ->
+                if (!original) {
+                    Column(Modifier.fillMaxWidth().frost(RoundedCornerShape(18.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(Res.string.digest_fact, index + 1), color = Color.White.copy(alpha = .55f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(block.text, color = Color(0xFFEEEEF0), fontSize = 16.sp, lineHeight = 24.sp,
+                            style = LocalTextStyle.current.copy(textDirection = rtl))
+                    }
+                } else Text(block.text, color = if (block.heading) Color.White else Color(0xFFDFDFE4),
                     fontSize = if (block.heading) 23.sp else 17.sp,
                     lineHeight = if (block.heading) 29.sp else 27.sp,
                     fontWeight = if (block.heading) FontWeight.Bold else FontWeight.Normal,

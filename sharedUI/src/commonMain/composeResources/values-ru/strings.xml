@@ -28,8 +28,8 @@
     <string name="retry_image">Повторить загрузку фото</string>
     <string name="study">Обучение</string>
     <string name="search_articles">Поиск</string>
-    <string name="search_hint">Найти статью</string>
-    <string name="search_prompt">Найди статью Википедии по названию или теме.</string>
+    <string name="search_hint">Тема или вопрос</string>
+    <string name="search_prompt">Введи тему или вопрос, например: почему небо голубое?</string>
     <string name="search_clear">Очистить поиск</string>
     <string name="search_empty">Ничего не найдено.</string>
     <string name="search_more">Ещё результаты</string>
@@ -38,4 +38,5 @@
     <string name="read_digest">Узнать больше</string>
     <string name="digest_note">Ключевые предложения из источника, отобранные автоматически. Полный текст доступен рядом.</string>
     <string name="digest_unavailable">Не удалось выделить короткую выжимку. Можно прочитать полный текст.</string>
+    <string name="digest_fact">Главное · %1$d</string>
 </resources>

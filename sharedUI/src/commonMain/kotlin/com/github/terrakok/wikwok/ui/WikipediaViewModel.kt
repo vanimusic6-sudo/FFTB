@@ -17,6 +17,20 @@ class WikipediaViewModel(
 ) : ViewModel() {
     private val json = Json { ignoreUnknownKeys = true }
     private val engine = RecommendationEngine(settings, viewModelScope)
+    private var history = runCatching { json.decodeFromString<DiscoveryHistory>(settings.getString("fftb_discovery_history", "{}")) }.getOrDefault(DiscoveryHistory())
+    private var historyWrite: Job? = null
+    private val sessionShown = mutableSetOf<String>()
+    private val historicalOpened = history.opened.toMutableSet()
+    private fun recordHistory(article: WikipediaArticle, expanded: Boolean) {
+        history = history.record(article, expanded)
+        if (expanded) historicalOpened.add(article.identity)
+        val snapshot = history
+        historyWrite?.cancel()
+        historyWrite = viewModelScope.launch(Dispatchers.Default) {
+            delay(160)
+            runCatching { settings.putString("fftb_discovery_history", json.encodeToString(DiscoveryHistory.serializer(), snapshot)) }
+        }
+    }
     private val _uiState = MutableStateFlow(WikipediaUiState())
     val uiState: StateFlow<WikipediaUiState> = _uiState.asStateFlow()
     private val likedList = likedArticlesStore.likedArticles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -43,7 +57,7 @@ class WikipediaViewModel(
     }
     private fun restoreFeed(language: Language) {
         val cached = runCatching { json.decodeFromString<List<WikipediaArticle>>(settings.getString("feed_cache_v4_${language.code}", "[]")) }
-            .getOrDefault(emptyList()).filter { it.language.code == language.code && it.identity !in engine.seenKeys() && discoveryEligible(it, it.editorial) }
+            .getOrDefault(emptyList()).filter { it.language.code == language.code && it.identity !in engine.seenKeys() && it.identity !in historicalOpened && discoveryEligible(it, it.editorial) }
         _uiState.value = WikipediaUiState(articles = cached.take(24))
     }
     private fun cacheFeed() {
@@ -92,10 +106,10 @@ class WikipediaViewModel(
                 fun publish(discovery: List<WikipediaArticle>, related: List<WikipediaArticle> = emptyList(), limit: Int = 12) {
                     if (version != generation) return
                     val previous = _uiState.value.articles
-                    val known = previous.map { it.identity }.toSet() + engine.seenKeys()
+                    val known = previous.map { it.identity }.toSet() + engine.seenKeys() + historicalOpened + sessionShown
                     val recent = previous.takeLast(9)
-                    val candidates = discovery.filter { it.identity !in known && discoveryEligible(it, it.editorial) }
-                    val personal = related.filter { it.identity !in known && discoveryEligible(it) }.take(12)
+                    val candidates = discovery.filter { it.identity !in known && discoveryEligible(it, it.editorial) }.filterNot { a -> previous.takeLast(18).any { nearDuplicate(a, it) } }
+                    val personal = related.filter { it.identity !in known && discoveryEligible(it) }.filterNot { a -> previous.takeLast(18).any { nearDuplicate(a, it) } }.take(12)
                     val fresh = diverseBatch(engine.rank(candidates, likedList.value, recent),
                         engine.rank(personal, likedList.value, recent), recent, limit)
                     if (fresh.isNotEmpty()) {
@@ -144,6 +158,14 @@ class WikipediaViewModel(
                     publish(safe { wikipediaService.getRandomArticles(20, language) })
                 }
                 if (version != generation) return@launch
+                // Only when all fresh pools failed: replay older quality material at the tail.
+                if (added == 0) {
+                    val reserve = history.reserve(language, _uiState.value.articles.map { it.identity }.toSet() + sessionShown, 4)
+                    if (reserve.isNotEmpty()) {
+                        added += reserve.size
+                        _uiState.update { it.copy(articles = it.articles + reserve) }
+                    }
+                }
                 _uiState.update { it.copy(isLoading = false, error = if (added == 0) "No suitable articles" else null) }
 
             } catch (e: CancellationException) { throw e }
@@ -156,27 +178,32 @@ class WikipediaViewModel(
         if (visible?.identity == article?.identity) return
         val previous = visible
         if (article != null && previous != null && !dwellCredited && visibleSince.elapsedNow().inWholeMilliseconds < 2200) {
-            engine.feedback(previous, -.12f)
+            engine.feedback(previous, -.18f)
         }
         visible = article
         visibleSince = TimeSource.Monotonic.markNow()
         dwellCredited = false
         if (article != null) {
             currentIndex = index
-            engine.impression(article)
+            if (sessionShown.add(article.identity)) {
+                engine.impression(article)
+                recordHistory(article, false)
+            }
             cacheFeed()
         }
     }
     fun meaningfulView(article: WikipediaArticle) {
         if (visible?.identity == article.identity && !dwellCredited && creditedViews.add(article.identity)) {
             dwellCredited = true
-            engine.feedback(article, .12f)
+            engine.feedback(article, .22f)
         }
     }
     fun openedArticle(article: WikipediaArticle) {
         dwellCredited = true
         creditedViews.add(article.identity)
-        if (openedViews.add(article.identity)) engine.feedback(article, .22f)
+        val first = article.identity !in historicalOpened
+        recordHistory(article, true)
+        if (first && openedViews.add(article.identity)) engine.feedback(article, .45f)
     }
     fun toggleLike(article: WikipediaArticle) {
         val alreadyLiked = article.identity in likedArticles.value

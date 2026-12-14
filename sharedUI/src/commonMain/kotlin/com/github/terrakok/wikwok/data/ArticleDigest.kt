@@ -12,6 +12,7 @@ internal object ArticleDigest {
     private val heading = Regex("^={2,6}\\s*(.*?)\\s*={2,6}$")
     private val appendix = Regex("^(references|notes|bibliography|external links|see also|further reading|примечания|литература|ссылки|см\\. также|источники)$", RegexOption.IGNORE_CASE)
     private val citation = Regex("\\[(?:\\d+(?:\\s*[,–-]\\s*\\d+)*)\\]")
+    private val contextSensitive = Regex("(not|never|only|unless|however|although|may|might|не |лишь|только|однако|хотя|возможно|предполага|вероятно)", RegexOption.IGNORE_CASE)
     private val whitespace = Regex("\\s+")
     private data class Candidate(val text: String, val order: Int, val paragraph: Int)
 
@@ -73,22 +74,22 @@ internal object ArticleDigest {
     private fun score(c: Candidate, title: String): Float {
         val titleWords = words(title)
         val matches = words(c.text).intersect(titleWords).size.coerceAtMost(3)
-        val lengthPenalty = if (c.text.length > 250) .9f else 0f
-        return mechanism.findAll(c.text).take(3).count() * 1.5f + matches * .6f +
+        val lengthPenalty = ((c.text.length - 150).coerceAtLeast(0) / 110f) + c.text.count { it == '(' || it == ';' } * .35f
+        return mechanism.findAll(c.text).take(3).count() * 1.8f + matches * .75f +
             (if (c.text.any { it.isDigit() }) .35f else 0f) - lengthPenalty
     }
 
-    fun preview(text: String, title: String, budget: Int = 270): String {
+    fun preview(text: String, title: String, budget: Int = 240): String {
         val all = candidates(text).filter { meaningful(it.text) }
         val short = all.filter { it.text.length <= budget }
-        val first = short.firstOrNull { it.order <= 2 } ?: short.firstOrNull() ?: return all.firstOrNull()?.text ?: sentences(text.take(4000)).firstOrNull { it.length <= budget }.orEmpty()
+        val first = short.firstOrNull { it.order <= 2 } ?: short.firstOrNull() ?: return sentences(text.take(4000)).firstOrNull { it.length <= budget && !dependentStart.containsMatchIn(it) }.orEmpty()
         val next = short.drop(1).filter { it.paragraph == first.paragraph &&
             it.order == first.order + 1 && first.text.length + it.text.length + 1 <= budget }
             .maxByOrNull { score(it, title) }
         return listOfNotNull(first.text, next?.text).joinToString(" ")
     }
 
-    fun summary(text: String, title: String, budget: Int = 1150): List<String> {
+    fun summary(text: String, title: String, budget: Int = 820): List<String> {
         val all = candidates(text).filter { meaningful(it.text) && it.text.length <= budget }
         if (all.isEmpty()) return candidates(text).filter { it.text.length <= budget && !dependentStart.containsMatchIn(it.text) }.take(1).map { it.text }
         val picked = mutableListOf<Candidate>()
@@ -98,9 +99,11 @@ internal object ArticleDigest {
         // Pick self-contained facts, keep their original order, avoid repetition.
         val ranked = all.drop(1).sortedByDescending { score(it, title) }
         for (c in ranked) {
-            if (picked.size >= 5) break
+            if (picked.size >= 4) break
             if (used + c.text.length + 2 > budget || picked.any { overlap(it.text, c.text) >= .64f }) continue
             if (c.paragraph != first.paragraph && c.order > 1 && (words(c.text).intersect(words(title)).isEmpty() || !mechanism.containsMatchIn(c.text))) continue
+            // A claim containing qualifications is kept only near its original context.
+            if (contextSensitive.containsMatchIn(c.text) && picked.none { it.paragraph == c.paragraph && kotlin.math.abs(it.order - c.order) <= 1 }) continue
             picked += c
             used += c.text.length + 2
         }

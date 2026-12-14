@@ -23,7 +23,9 @@ internal data class InterestProfile(
     val weights: Map<String, Float> = emptyMap(),
     val seen: List<String> = emptyList(),
     val seeds: List<WikipediaArticle> = emptyList(),
-    val evidence: Map<String, Float> = emptyMap()
+    val evidence: Map<String, Float> = emptyMap(),
+    val topicEvidence: Map<String, Float> = emptyMap(),
+    val topicSamples: Map<String, Int> = emptyMap()
 )
 
 /** Bounded, on-device profile. Scores are language-specific; no remote tracking. */
@@ -52,14 +54,21 @@ internal class RecommendationEngine(private val settings: Settings, private val 
         val weights = profile.weights.mapValues { it.value * .98f }.toMutableMap()
         val features = features(article)
         val evidence = profile.evidence.toMutableMap()
+        val existed = evidence.containsKey(article.identity)
         val before = evidence[article.identity] ?: 0f
         val after = (before + amount).coerceIn(-1f, 3f)
         features.forEach { key -> weights[key] = ((weights[key] ?: 0f) + (after - before) / kotlin.math.sqrt(features.size.coerceAtLeast(1).toFloat())).coerceIn(-3f, 5f) }
         evidence[article.identity] = after
+        val topic = article.language.code + ":" + topicOf(article)
+        val topicEvidence = profile.topicEvidence.toMutableMap()
+        val topicSamples = profile.topicSamples.toMutableMap()
+        topicEvidence[topic] = ((topicEvidence[topic] ?: 0f) * .99f + after - before).coerceIn(-8f, 12f)
+        if (!existed) topicSamples[topic] = ((topicSamples[topic] ?: 0) + 1).coerceAtMost(100)
         val seeds = if (after >= .8f) (listOf(article.copy(fullText = null)) + profile.seeds.filterNot { it.identity == article.identity }).take(24)
             else profile.seeds.filterNot { it.identity == article.identity }
         profile = profile.copy(weights = weights.entries.sortedByDescending { kotlin.math.abs(it.value) }.take(300).associate { it.toPair() },
-            seeds = seeds, evidence = evidence.entries.toList().takeLast(250).associate { it.toPair() })
+            seeds = seeds, evidence = evidence.entries.toList().takeLast(600).associate { it.toPair() },
+            topicEvidence = topicEvidence, topicSamples = topicSamples)
         persist()
     }
     fun seenKeys() = profile.seen.toSet()
@@ -76,7 +85,10 @@ internal class RecommendationEngine(private val settings: Settings, private val 
             val interest = keys.sumOf { ((profile.weights[it] ?: 0f) + (likedFeatures[it] ?: 0).coerceAtMost(3) * .35f).toDouble() }.toFloat()
             val quality = editorialScore(article)
             val overlap = recent.takeLast(5).count { relatedTopics(it, article) }
-            return (interest / keys.size.coerceAtLeast(1)).coerceIn(-.8f, .8f) + quality - overlap * .8f
+            val topic = article.language.code + ":" + topicOf(article)
+            val samples = profile.topicSamples[topic] ?: 0
+            val affinity = if (samples >= 3 && topicOf(article) != "other") ((profile.topicEvidence[topic] ?: 0f) / (samples + 4)).coerceIn(-.65f, .65f) else 0f
+            return (interest / keys.size.coerceAtLeast(1)).coerceIn(-.65f, .65f) + affinity + quality - overlap * .9f
         }
         // Ranking only. Diversity is handled once by the batch selector, not
         // twice (the old second pass occasionally pulled the worst item forward).
@@ -116,6 +128,18 @@ internal fun specificSimilarity(a: WikipediaArticle, b: WikipediaArticle): Boole
     if (common >= 3 && common.toFloat() / minOf(aw.size, bw.size).coerceAtLeast(1) >= .26f) return true
     return false
 }
+/** Cross-provider duplicates: title equality or a high overlap of substantive lead words.
+ * Unlike broad topic similarity, this does not suppress independent articles on the same subject. */
+internal fun nearDuplicate(a: WikipediaArticle, b: WikipediaArticle): Boolean {
+    if (a.identity == b.identity) return true
+    fun tokens(value: String) = value.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }
+        .joinToString("").split(' ').filter { it.length >= 4 && it !in genericTopicWords }.toSet()
+    val at = tokens(a.title); val bt = tokens(b.title)
+    if (at.isNotEmpty() && at == bt) return true
+    val aw = tokens(a.extract.take(900)); val bw = tokens(b.extract.take(900))
+    val shared = aw.intersect(bw).size
+    return shared >= 8 && shared.toFloat() / minOf(aw.size, bw.size).coerceAtLeast(1) >= .78f
+}
 internal fun relatedTopics(a: WikipediaArticle, b: WikipediaArticle): Boolean =
     specificSimilarity(a, b) || (topicOf(a) != "other" && topicOf(a) == topicOf(b))
 internal fun supportedSeeds(pool: List<WikipediaArticle>): List<WikipediaArticle> =
@@ -152,7 +176,7 @@ internal fun diverseBatch(ranked: List<WikipediaArticle>, related: List<Wikipedi
         val next = if (wantPersonal) candidates.firstOrNull { it.identity in personalIds } ?: candidates.first()
             else candidates.firstOrNull { it.identity !in personalIds } ?: break
         if (next.identity in personalIds) personalized++
-        out.add(next); pool.remove(next)
+        out.add(next); pool.removeAll { nearDuplicate(it, next) }
     }
     return out
 }

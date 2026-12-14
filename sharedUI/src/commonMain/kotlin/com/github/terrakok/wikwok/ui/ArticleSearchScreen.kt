@@ -140,7 +140,7 @@ internal fun ArticleSearchScreen(languageCode: String, onBack: () -> Unit, onOpe
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(article.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (article.extract.isNotBlank()) Text(article.extract, color = Color.White.copy(alpha = .65f),
-                            fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(vectorResource(Res.drawable.ic_arrow_right), null, tint = Color.White.copy(alpha = .5f), modifier = Modifier.size(17.dp))
                 }

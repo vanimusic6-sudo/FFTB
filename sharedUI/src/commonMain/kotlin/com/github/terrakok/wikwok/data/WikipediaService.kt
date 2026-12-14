@@ -11,6 +11,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -50,7 +52,7 @@ data class WikipediaArticle(
 class WikipediaService {
     private val client: HttpClient = HttpClient {
         install(HttpTimeout) { requestTimeoutMillis = 9000; connectTimeoutMillis = 5000; socketTimeoutMillis = 7000 }
-        defaultRequest { header("Api-User-Agent", "FFTB/0.8.0 (https://github.com/vanimusic6-sudo/FFTB)") }
+        defaultRequest { header("Api-User-Agent", "FFTB/0.9.0 (https://github.com/vanimusic6-sudo/FFTB)") }
     }
     private val educationCatalog = EducationCatalog(client)
     private val cacheLock = Mutex()
@@ -161,11 +163,25 @@ class WikipediaService {
     suspend fun searchArticles(text: String, language: Language, offset: Int = 0): ArticleSearchPage {
         val term = text.trim().take(160)
         if (term.length < 2) return ArticleSearchPage(emptyList(), null)
-        val root = candidateQuery(language, mapOf("generator" to "search", "gsrsearch" to term,
-            "gsrnamespace" to 0, "gsrlimit" to 15, "gsroffset" to offset), EducationSource.WIKIPEDIA, true)
-        val items = decodeCandidates(root, language, EducationSource.WIKIPEDIA, true)
-        val next = root["continue"]?.jsonObject?.get("gsroffset")?.jsonPrimitive?.intOrNull
-        return ArticleSearchPage(items, next?.takeIf { it > offset })
+        val variants = QuestionSearch.queries(term, language)
+        suspend fun fetch(phrase: String, start: Int): ArticleSearchPage {
+            val root = candidateQuery(language, mapOf("generator" to "search", "gsrsearch" to phrase,
+                "gsrnamespace" to 0, "gsrlimit" to 15, "gsroffset" to start), EducationSource.WIKIPEDIA, true)
+            val items = decodeCandidates(root, language, EducationSource.WIKIPEDIA, true)
+            val next = root["continue"]?.jsonObject?.get("gsroffset")?.jsonPrimitive?.intOrNull
+            return ArticleSearchPage(items, next?.takeIf { it > start })
+        }
+        if (variants.size == 1) return fetch(variants.first(), offset)
+        if (offset > 0) return fetch(variants.first(), offset)
+        return kotlinx.coroutines.supervisorScope {
+            val pages = variants.map { phrase -> async {
+                try { kotlinx.coroutines.withTimeoutOrNull(12000) { fetch(phrase, 0) } }
+                catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            } }.awaitAll()
+            if (pages.all { it == null }) error("Search unavailable")
+            val items = pages.filterNotNull().flatMap { it.articles }
+            ArticleSearchPage(QuestionSearch.rank(term, variants, items).take(30), pages.firstOrNull()?.nextOffset)
+        }
     }
 
     private suspend fun candidates(language: Language, generator: Map<String, Any>, source: EducationSource): List<WikipediaArticle> =
@@ -173,7 +189,7 @@ class WikipediaService {
 
     private suspend fun candidateQuery(language: Language, generator: Map<String, Any>, source: EducationSource, search: Boolean): JsonObject =
         query(language, generator + mapOf("action" to "query", "prop" to if (search) "extracts|info|pageimages|pageprops" else "extracts|info|pageimages|categories|pageprops",
-            "inprop" to "url", "exintro" to 1, "exlimit" to 20, "exchars" to if (search) 420 else 1200, "explaintext" to 1,
+            "inprop" to "url", "exintro" to 1, "exlimit" to 20, "exchars" to if (search) 850 else 1600, "explaintext" to 1,
             "piprop" to "thumbnail", "pithumbsize" to if (search) 330 else 960, "pilimit" to 20,
             "ppprop" to "disambiguation") + (if (search) emptyMap() else mapOf("clshow" to "!hidden", "cllimit" to 100)), source)
 

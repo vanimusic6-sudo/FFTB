@@ -28,8 +28,8 @@
     <string name="retry_image">Retry image</string>
     <string name="study">Study</string>
     <string name="search_articles">Search</string>
-    <string name="search_hint">Find an article</string>
-    <string name="search_prompt">Search Wikipedia by title or topic.</string>
+    <string name="search_hint">Find a topic or ask a question</string>
+    <string name="search_prompt">Enter a title or question, for example: Why is the sky blue?</string>
     <string name="search_clear">Clear search</string>
     <string name="search_empty">No matching articles.</string>
     <string name="search_more">More results</string>
@@ -38,4 +38,5 @@
     <string name="read_digest">Read in brief</string>
     <string name="digest_note">Key sentences from the source, automatically selected. The full text is available in the next tab.</string>
     <string name="digest_unavailable">A reliable short extract is not available. You can read the original text.</string>
+    <string name="digest_fact">Key point %1$d</string>
 </resources>
