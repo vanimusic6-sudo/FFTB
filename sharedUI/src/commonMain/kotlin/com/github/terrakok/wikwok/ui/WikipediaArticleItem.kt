@@ -83,6 +83,7 @@ fun WikipediaArticleItem(
     }
 
     BoxWithConstraints(modifier.background(FeedBlack).clipToBounds()) {
+        val previewLines = if (maxHeight < 600.dp) 3 else 5
         val hazeHeight = (maxHeight * .49f).coerceIn(210.dp, 410.dp)
         AsyncImage(
             model = cover, contentDescription = null, imageLoader = loader,
@@ -139,7 +140,7 @@ fun WikipediaArticleItem(
                     style = LocalTextStyle.current.copy(shadow = CaptionShadow,
                         textDirection = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr))
                 Text(article.extract, color = Color.White.copy(alpha = .96f), fontSize = 15.sp, lineHeight = 22.sp,
-                    maxLines = if (maxHeight < 600.dp) 3 else 5, overflow = TextOverflow.Ellipsis,
+                    maxLines = previewLines, overflow = TextOverflow.Ellipsis,
                     style = LocalTextStyle.current.copy(shadow = CaptionShadow,
                         textDirection = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr))
                 FrostPress(onOpenArticle, modifier = Modifier.heightIn(min = 44.dp), shape = RoundedCornerShape(50)) {
