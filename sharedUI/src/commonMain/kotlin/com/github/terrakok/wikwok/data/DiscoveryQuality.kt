@@ -66,7 +66,7 @@ internal object DiscoveryTopics {
 }
 
 private val lowValueTitle = Regex(
-    "^(list of|lists of|timeline of|index of|outline of|season \u0020|category:|template:|список |списки |перечень |шаблон:|категория:|хронология )|" +
+    "^(list of|lists of|timeline of|index of|outline of|season |category:|template:|список |списки |перечень |шаблон:|категория:|хронология )|" +
         "(\\(disambiguation\\)|\\(значения\\)|school district|electoral district|railway station|municipal council|football season|избирательный округ|сельское поселение)$",
     RegexOption.IGNORE_CASE
 )

@@ -197,7 +197,7 @@ fun WikipediaArticleItem(
                     lineHeight = if (compact) 27.sp else 30.sp, fontWeight = FontWeight.Bold, maxLines = 3,
                     overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(shadow = CaptionShadow,
                         textDirection = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr))
-                Text(digest, color = Color.White.copy(alpha = .90f), fontSize = 15.sp, lineHeight = 21.sp,
+                Text(digest.ifBlank { stringResource(Res.string.digest_unavailable) }, color = Color.White.copy(alpha = .90f), fontSize = 15.sp, lineHeight = 21.sp,
                     maxLines = previewLines, overflow = TextOverflow.Ellipsis,
                     style = LocalTextStyle.current.copy(shadow = CaptionShadow,
                         textDirection = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr))

@@ -2,12 +2,12 @@ package com.github.terrakok.wikwok.data
 
 /**
  * Extractive reading mode. Every selected sentence comes from the source.
- * No generated facts, numeric edits, deleted qualifiers or external AI requests.
+ * No generated facts or numeric edits. Selected passages are not a substitute for context.
  */
 internal object ArticleDigest {
     private val abbreviations = setOf("г.", "гг.", "в.", "вв.", "им.", "рис.", "см.", "др.", "т.", "д.", "п.", "н.", "э.",
         "e.g.", "i.e.", "etc.", "mr.", "mrs.", "ms.", "dr.", "prof.", "fig.", "vs.", "st.", "no.", "approx.")
-    private val dependentStart = Regex("^(он|она|оно|они|это|этот|эта|эти|такие|такой|таким образом|однако|поэтому|кроме того|например|также|его|её|их|it|he|she|they|this|these|those|such|however|therefore|thus|for example|in addition|also|its|their)\\b", RegexOption.IGNORE_CASE)
+    private val dependentStart = Regex("^(он|она|оно|они|это|этот|эта|эти|такие|такой|таким образом|однако|поэтому|кроме того|например|также|его|её|их|it|he|she|they|this|these|those|such|however|therefore|thus|for example|in addition|also|its|their)(?:\\s|[,.:;!?]|$)", RegexOption.IGNORE_CASE)
     private val mechanism = Regex("(позволя|благодаря|вследствие|приводит|обусловлен|возникает|работает|способен|способна|используется|отличается|состоит|превраща|вызыва|связано|открыт|обнаружен|уникальн|необычн|because|enables|allows|causes|results in|due to|works|consists of|discovered|produces|unique|unusual|can reach|capable of|used to)", RegexOption.IGNORE_CASE)
     private val heading = Regex("^={2,6}\\s*(.*?)\\s*={2,6}$")
     private val appendix = Regex("^(references|notes|bibliography|external links|see also|further reading|примечания|литература|ссылки|см\\. также|источники)$", RegexOption.IGNORE_CASE)
@@ -60,7 +60,7 @@ internal object ArticleDigest {
         }
         return out
     }
-    private fun meaningful(s: String) = s.length in 45..420 && !dependentStart.containsMatchIn(s) &&
+    private fun meaningful(s: String) = s.length in 32..420 && !dependentStart.containsMatchIn(s) &&
         s.count { it.isLetter() } >= s.length * .55f &&
         s.count { it == '(' || it == '[' } <= 2
 
@@ -81,7 +81,7 @@ internal object ArticleDigest {
     fun preview(text: String, title: String, budget: Int = 270): String {
         val all = candidates(text).filter { meaningful(it.text) }
         val short = all.filter { it.text.length <= budget }
-        val first = short.firstOrNull() ?: return all.firstOrNull()?.text ?: text.trim()
+        val first = short.firstOrNull { it.order <= 2 } ?: short.firstOrNull() ?: return all.firstOrNull()?.text ?: sentences(text.take(4000)).firstOrNull { it.length <= budget }.orEmpty()
         val next = short.drop(1).filter { it.paragraph == first.paragraph &&
             it.order == first.order + 1 && first.text.length + it.text.length + 1 <= budget }
             .maxByOrNull { score(it, title) }
@@ -89,8 +89,8 @@ internal object ArticleDigest {
     }
 
     fun summary(text: String, title: String, budget: Int = 1150): List<String> {
-        val all = candidates(text).filter { meaningful(it.text) }
-        if (all.isEmpty()) return listOf(text.trim()).filter { it.isNotEmpty() }
+        val all = candidates(text).filter { meaningful(it.text) && it.text.length <= budget }
+        if (all.isEmpty()) return candidates(text).filter { it.text.length <= budget && !dependentStart.containsMatchIn(it.text) }.take(1).map { it.text }
         val picked = mutableListOf<Candidate>()
         val first = all.first()
         picked += first
@@ -100,7 +100,7 @@ internal object ArticleDigest {
         for (c in ranked) {
             if (picked.size >= 5) break
             if (used + c.text.length + 2 > budget || picked.any { overlap(it.text, c.text) >= .64f }) continue
-            if (c.paragraph != first.paragraph && c.order > 1 && words(c.text).intersect(words(title)).isEmpty()) continue
+            if (c.paragraph != first.paragraph && c.order > 1 && (words(c.text).intersect(words(title)).isEmpty() || !mechanism.containsMatchIn(c.text))) continue
             picked += c
             used += c.text.length + 2
         }

@@ -37,4 +37,5 @@
     <string name="original_text">Полный текст</string>
     <string name="read_digest">Узнать больше</string>
     <string name="digest_note">Ключевые предложения из источника, отобранные автоматически. Полный текст доступен рядом.</string>
+    <string name="digest_unavailable">Не удалось выделить короткую выжимку. Можно прочитать полный текст.</string>
 </resources>

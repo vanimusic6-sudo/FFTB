@@ -132,15 +132,19 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(textDirection = rtl))
                     Row(Modifier.fillMaxWidth().frost(RoundedCornerShape(20.dp), strong = true).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FrostPress({ original = false; scope.launch { listState.scrollToItem(0) } }, Modifier.weight(1f).height(42.dp), selected = !original, glass = !original) {
+                        FrostPress({ if (original) { original = false; scope.launch { listState.scrollToItem(0) } } }, Modifier.weight(1f).height(42.dp), selected = !original, glass = !original) {
                             Text(stringResource(Res.string.digest), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
-                        FrostPress({ original = true; scope.launch { listState.scrollToItem(0) } }, Modifier.weight(1f).height(42.dp), selected = original, glass = original) {
+                        FrostPress({ if (!original) { original = true; scope.launch { listState.scrollToItem(0) } } }, Modifier.weight(1f).height(42.dp), selected = original, glass = original) {
                             Text(stringResource(Res.string.original_text), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                     if (!original) Text(stringResource(Res.string.digest_note), color = Color.White.copy(alpha = .55f), fontSize = 12.sp, lineHeight = 17.sp)
                 }
+            }
+            if (!original && blocks.isEmpty() && !loading) item(key = "digest-unavailable") {
+                Text(stringResource(Res.string.digest_unavailable), color = Color.White.copy(alpha = .8f), fontSize = 15.sp)
+                FrostButton(stringResource(Res.string.original_text), { original = true }, Modifier.fillMaxWidth())
             }
             itemsIndexed(blocks, key = { index, _ -> "${if (original) "original" else "digest"}-$index" }) { _, block ->
                 Text(block.text, color = if (block.heading) Color.White else Color(0xFFDFDFE4),
