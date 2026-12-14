@@ -27,7 +27,7 @@ import com.github.terrakok.wikwok.likedArticlesStore
  * Screen that displays all liked articles
  */
 @Composable
-fun LikedArticlesScreen() {
+fun LikedArticlesScreen(onOpenArticle: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit) {
     val viewModel = viewModel { LikedArticlesViewModel(likedArticlesStore) }
     val likedArticles by viewModel.likedArticles.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState { likedArticles.size }
@@ -50,9 +50,9 @@ fun LikedArticlesScreen() {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
                 Icon(vectorResource(Res.drawable.ic_favorite), null, tint = Color.White.copy(alpha = .8f), modifier = Modifier.size(58.dp))
                 Spacer(Modifier.height(20.dp))
-                Text("Nothing saved yet", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(org.jetbrains.compose.resources.stringResource(Res.string.no_liked_articles), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
-                Text("Like an article in Discover to find it here.", color = Color.White.copy(alpha = .65f), textAlign = TextAlign.Center)
+                Text(org.jetbrains.compose.resources.stringResource(Res.string.saved_hint), color = Color.White.copy(alpha = .65f), textAlign = TextAlign.Center)
             }
         } else {
             // TikTok-like fullscreen pager using VerticalPager
@@ -67,7 +67,8 @@ fun LikedArticlesScreen() {
                     article = article,
                     modifier = Modifier.fillMaxSize(),
                     isLiked = true,
-                    onLikeClick = { viewModel.toggleLike(article) }
+                    onLikeClick = { viewModel.toggleLike(article) },
+                    onOpenArticle = { onOpenArticle(article) }
                 )
             }
         }

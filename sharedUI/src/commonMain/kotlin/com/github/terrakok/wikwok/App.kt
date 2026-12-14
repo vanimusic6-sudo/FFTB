@@ -9,7 +9,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.github.terrakok.wikwok.ui.GlassWhite
+import com.github.terrakok.wikwok.ui.ArticleReaderScreen
+import com.github.terrakok.wikwok.data.WikipediaArticle
+import wikwok.composeapp.generated.resources.*
 import wikwok.composeapp.generated.resources.ic_family_star
 import wikwok.composeapp.generated.resources.ic_favorite_fill
 import androidx.compose.foundation.layout.*
@@ -111,41 +113,43 @@ fun App(
                 ),
                 entryProvider = entryProvider {
                     entry<MainDestination> {
-                        WikipediaScreen(onLikedArticlesClick = { backStack.add(LikedArticlesDestination) })
+                        WikipediaScreen(onOpenArticle = { backStack.add(ArticleDestination(it)) })
                     }
                     entry<LikedArticlesDestination> {
-                        LikedArticlesScreen()
+                        LikedArticlesScreen(onOpenArticle = { backStack.add(ArticleDestination(it)) })
+                    }
+                    entry<ArticleDestination> { destination ->
+                        ArticleReaderScreen(destination.article, onBack = { backStack.removeLastOrNull() })
                     }
                 }
             )
 
-            val isSaved = backStack.size > 1
-            Row(
-                Modifier.align(Alignment.TopStart)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("FFTB", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Spacer(Modifier.width(10.dp))
-                Text(if (isSaved) "Saved" else "Discover", color = Color.White.copy(alpha = .76f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-
-            val navShape = RoundedCornerShape(26.dp)
-            Row(
-                Modifier.align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .widthIn(max = 420.dp).fillMaxWidth()
-                    .clip(navShape).background(Color(0xFF101218).copy(alpha = .94f))
-                    .border(1.dp, GlassWhite, navShape).padding(5.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                FeedTab("Discover", vectorResource(Res.drawable.ic_family_star), !isSaved, Modifier.weight(1f)) {
-                    if (isSaved) backStack.removeLastOrNull()
+            val isSaved = backStack.lastOrNull() == LikedArticlesDestination
+            if (backStack.lastOrNull() !is ArticleDestination) {
+                Row(
+                    Modifier.align(Alignment.TopStart)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("fftb", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp)
+                    Spacer(Modifier.width(14.dp))
+                    Text(stringResource(if (isSaved) Res.string.saved else Res.string.discover),
+                        color = Color.White.copy(alpha = .9f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
-                FeedTab("Saved", vectorResource(Res.drawable.ic_favorite_fill), isSaved, Modifier.weight(1f)) {
-                    if (!isSaved) backStack.add(LikedArticlesDestination)
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xFF090A0C))) {
+                    HorizontalDivider(color = Color.White.copy(alpha = .10f), thickness = 1.dp)
+                    Row(Modifier.fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly) {
+                        FeedTab(stringResource(Res.string.discover), vectorResource(Res.drawable.ic_home), !isSaved, Modifier.weight(1f)) {
+                            if (isSaved) backStack.removeLastOrNull()
+                        }
+                        FeedTab(stringResource(Res.string.saved), vectorResource(if (isSaved) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite), isSaved, Modifier.weight(1f)) {
+                            if (!isSaved) backStack.add(LikedArticlesDestination)
+                        }
+                    }
                 }
             }
             }
@@ -156,15 +160,18 @@ fun App(
 
 @Composable
 private fun FeedTab(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val background by animateColorAsState(if (selected) Color.White.copy(alpha = .14f) else Color.Transparent, tween(200))
-    val shape = RoundedCornerShape(21.dp)
-    Row(modifier.clip(shape).background(background).clickable(onClick = onClick).height(48.dp),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Color.White.copy(alpha = if (selected) 1f else .65f), modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.White.copy(alpha = if (selected) 1f else .65f), fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, fontSize = 13.sp)
+    val tint by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else .62f), tween(180))
+    Column(modifier.clickable(onClick = onClick).height(51.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(25.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, fontSize = 11.sp)
     }
 }
+
+@Serializable
+@SerialName("article")
+internal data class ArticleDestination(val article: WikipediaArticle) : NavKey
 
 @Serializable
 @SerialName("main")
@@ -179,6 +186,7 @@ private val navSerializationConfig = SavedStateConfiguration {
         polymorphic(NavKey::class) {
             subclass(MainDestination::class, MainDestination.serializer())
             subclass(LikedArticlesDestination::class, LikedArticlesDestination.serializer())
+            subclass(ArticleDestination::class, ArticleDestination.serializer())
         }
     }
 }

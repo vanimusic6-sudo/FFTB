@@ -30,7 +30,7 @@ import wikwok.composeapp.generated.resources.*
  */
 @Composable
 fun WikipediaScreen(
-    onLikedArticlesClick: () -> Unit
+    onOpenArticle: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit
 ) {
     val viewModel = viewModel { WikipediaViewModel(wikipediaService, likedArticlesStore, settings) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -126,7 +126,8 @@ fun WikipediaScreen(
                                 scaleY = scale
                             },
                             isLiked = isLiked,
-                            onLikeClick = { viewModel.toggleLike(article) }
+                            onLikeClick = { viewModel.toggleLike(article) },
+                            onOpenArticle = { onOpenArticle(article) }
                         )
                     } else if (uiState.error != null) {
                         // Error UI for pagination failures

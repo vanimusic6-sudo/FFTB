@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">FFTB</string>
+    <string name="loading">Загрузка…</string>
+    <string name="error_loading">Не удалось загрузить статьи</string>
+    <string name="retry">Повторить</string>
+    <string name="read_more">Читать полностью</string>
+    <string name="no_liked_articles">Пока ничего не сохранено</string>
+    <string name="liked_articles">Избранное</string>
+    <string name="select_language">Язык контента</string>
+    <string name="text_copied">Текст скопирован</string>
+    <string name="discover">Лента</string>
+    <string name="saved">Избранное</string>
+    <string name="reader">Статья</string>
+    <string name="like">Лайк</string>
+    <string name="share">Поделиться</string>
+    <string name="back">Назад</string>
+    <string name="loading_full">Загрузка полной статьи…</string>
+    <string name="reader_error">Не удалось загрузить полный текст. Ниже показано краткое описание.</string>
+    <string name="source_note">Текст предоставлен авторами Википедии. Иллюстрации, ссылки, таблицы и сведения о лицензии доступны в оригинальной статье.</string>
+    <string name="open_source">Оригинал в Википедии</string>
+    <string name="saved_hint">Отмечайте понравившиеся статьи, чтобы найти их здесь.</string>
+    <string name="search_languages">Поиск языков</string>
+</resources>

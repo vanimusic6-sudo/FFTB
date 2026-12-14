@@ -3,9 +3,21 @@
     <string name="loading">Loading...</string>
     <string name="error_loading">Error loading articles</string>
     <string name="retry">Retry</string>
-    <string name="read_more">Open article</string>
+    <string name="read_more">Read full article</string>
     <string name="no_liked_articles">No liked articles yet</string>
     <string name="liked_articles">Liked Articles</string>
     <string name="select_language">Select Language</string>
     <string name="text_copied">Text copied to clipboard</string>
+    <string name="discover">Discover</string>
+    <string name="saved">Saved</string>
+    <string name="reader">Read</string>
+    <string name="like">Like</string>
+    <string name="share">Share</string>
+    <string name="back">Back</string>
+    <string name="loading_full">Loading full article…</string>
+    <string name="reader_error">The full text could not be loaded. The preview is shown below.</string>
+    <string name="source_note">Text from Wikipedia contributors. Original article contains links, illustrations, tables and license information.</string>
+    <string name="open_source">Original article on Wikipedia</string>
+    <string name="saved_hint">Like an article to find it here.</string>
+    <string name="search_languages">Search languages</string>
 </resources>

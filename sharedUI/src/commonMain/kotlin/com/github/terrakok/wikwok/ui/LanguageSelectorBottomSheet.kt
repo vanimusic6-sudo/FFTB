@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.github.terrakok.wikwok.data.Language
+import wikwok.composeapp.generated.resources.*
 
 /**
  * Bottom sheet for selecting a language
@@ -61,7 +62,7 @@ fun LanguageSelectorBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Select Language",
+                    text = org.jetbrains.compose.resources.stringResource(wikwok.composeapp.generated.resources.Res.string.select_language),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -69,7 +70,7 @@ fun LanguageSelectorBottomSheet(
 
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    placeholder = { Text("Search languages") },
+                    placeholder = { Text(org.jetbrains.compose.resources.stringResource(wikwok.composeapp.generated.resources.Res.string.search_languages)) },
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth().padding(16.dp)
                 )

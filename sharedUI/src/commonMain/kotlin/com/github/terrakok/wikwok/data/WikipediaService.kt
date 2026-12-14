@@ -9,6 +9,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import io.ktor.client.plugins.HttpTimeout
 
 @Serializable
 data class WikipediaArticle(
@@ -24,7 +26,25 @@ data class WikipediaArticle(
  * Service for fetching Wikipedia articles
  */
 class WikipediaService {
-    private val client: HttpClient = HttpClient()
+    private val client: HttpClient = HttpClient { install(HttpTimeout) { requestTimeoutMillis = 25000; connectTimeoutMillis = 12000 } }
+
+    /** Fetch the entire plain-text extract, not the five-sentence feed preview. */
+    suspend fun getFullArticle(article: WikipediaArticle): String {
+        require(popularLanguages.any { it.code == article.language.code })
+        val response = client.get("https://${article.language.code}.wikipedia.org/w/api.php") {
+            parameter("action", "query")
+            parameter("format", "json")
+            parameter("prop", "extracts")
+            parameter("pageids", article.id)
+            parameter("explaintext", 1)
+            parameter("exsectionformat", "wiki")
+            parameter("origin", "*")
+        }.body<String>()
+        val page = Json.parseToJsonElement(response).jsonObject["query"]?.jsonObject
+            ?.get("pages")?.jsonObject?.get(article.id.toString())?.jsonObject
+        return page?.get("extract")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: error("Article text is unavailable")
+    }
 
     /**
      * Fetches a batch of random Wikipedia articles
