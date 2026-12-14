@@ -28,6 +28,7 @@ import com.github.terrakok.wikwok.LocalImageLoader
 import com.github.terrakok.wikwok.LocalShareService
 import com.github.terrakok.wikwok.data.WikipediaArticle
 import com.github.terrakok.wikwok.wikipediaService
+import com.github.terrakok.wikwok.discoveryHistory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,6 +85,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
     val uri = LocalUriHandler.current
     val rtl = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr
 
+    LaunchedEffect(article.url) { discoveryHistory.record(article, true) }
     LaunchedEffect(article.url, attempt) {
         loading = true
         failed = false

@@ -90,7 +90,8 @@ internal object ArticleDigest {
     }
 
     fun summary(text: String, title: String, budget: Int = 820): List<String> {
-        val all = candidates(text).filter { meaningful(it.text) && it.text.length <= budget }
+        val source = candidates(text)
+        val all = source.filter { meaningful(it.text) && it.text.length <= budget }
         if (all.isEmpty()) return candidates(text).filter { it.text.length <= budget && !dependentStart.containsMatchIn(it.text) }.take(1).map { it.text }
         val picked = mutableListOf<Candidate>()
         val first = all.first()
@@ -107,6 +108,16 @@ internal object ArticleDigest {
             picked += c
             used += c.text.length + 2
         }
-        return picked.sortedBy { it.order }.map { it.text }
+        val ordered = picked.sortedBy { it.order }
+        val retained = ordered.map { it.order }.toSet()
+        return ordered.map { point ->
+            val continuation = source.firstOrNull { it.order == point.order + 1 && it.paragraph == point.paragraph }
+            if (continuation != null && continuation.order !in retained && dependentStart.containsMatchIn(continuation.text) &&
+                mechanism.containsMatchIn(continuation.text) && continuation.text.length <= 180 &&
+                used + continuation.text.length + 1 <= budget && point.text.length + continuation.text.length <= 380) {
+                used += continuation.text.length + 1
+                point.text + " " + continuation.text
+            } else point.text
+        }
     }
 }

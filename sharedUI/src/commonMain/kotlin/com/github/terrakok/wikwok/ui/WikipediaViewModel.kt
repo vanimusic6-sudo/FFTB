@@ -3,6 +3,7 @@ package com.github.terrakok.wikwok.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.terrakok.wikwok.data.*
+import com.github.terrakok.wikwok.discoveryHistory
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -17,20 +18,8 @@ class WikipediaViewModel(
 ) : ViewModel() {
     private val json = Json { ignoreUnknownKeys = true }
     private val engine = RecommendationEngine(settings, viewModelScope)
-    private var history = runCatching { json.decodeFromString<DiscoveryHistory>(settings.getString("fftb_discovery_history", "{}")) }.getOrDefault(DiscoveryHistory())
-    private var historyWrite: Job? = null
     private val sessionShown = mutableSetOf<String>()
-    private val historicalOpened = history.opened.toMutableSet()
-    private fun recordHistory(article: WikipediaArticle, expanded: Boolean) {
-        history = history.record(article, expanded)
-        if (expanded) historicalOpened.add(article.identity)
-        val snapshot = history
-        historyWrite?.cancel()
-        historyWrite = viewModelScope.launch(Dispatchers.Default) {
-            delay(160)
-            runCatching { settings.putString("fftb_discovery_history", json.encodeToString(DiscoveryHistory.serializer(), snapshot)) }
-        }
-    }
+    private val historicalOpened get() = discoveryHistory.current.opened.toSet()
     private val _uiState = MutableStateFlow(WikipediaUiState())
     val uiState: StateFlow<WikipediaUiState> = _uiState.asStateFlow()
     private val likedList = likedArticlesStore.likedArticles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -115,7 +104,7 @@ class WikipediaViewModel(
                     if (fresh.isNotEmpty()) {
                         added += fresh.size
                         automaticRetries = 0
-                        _uiState.update { it.copy(articles = it.articles + fresh, error = null) }
+                        _uiState.update { it.copy(articles = appendDiscovery(it.articles, fresh, currentIndex, historicalOpened + engine.seenKeys()), error = null) }
                         cacheFeed()
                     }
                 }
@@ -160,7 +149,7 @@ class WikipediaViewModel(
                 if (version != generation) return@launch
                 // Only when all fresh pools failed: replay older quality material at the tail.
                 if (added == 0) {
-                    val reserve = history.reserve(language, _uiState.value.articles.map { it.identity }.toSet() + sessionShown, 4)
+                    val reserve = discoveryHistory.current.reserve(language, _uiState.value.articles.map { it.identity }.toSet() + sessionShown, 4)
                     if (reserve.isNotEmpty()) {
                         added += reserve.size
                         _uiState.update { it.copy(articles = it.articles + reserve) }
@@ -187,7 +176,7 @@ class WikipediaViewModel(
             currentIndex = index
             if (sessionShown.add(article.identity)) {
                 engine.impression(article)
-                recordHistory(article, false)
+                discoveryHistory.record(article, false)
             }
             cacheFeed()
         }
@@ -201,8 +190,7 @@ class WikipediaViewModel(
     fun openedArticle(article: WikipediaArticle) {
         dwellCredited = true
         creditedViews.add(article.identity)
-        val first = article.identity !in historicalOpened
-        recordHistory(article, true)
+        val first = discoveryHistory.record(article, true)
         if (first && openedViews.add(article.identity)) engine.feedback(article, .45f)
     }
     fun toggleLike(article: WikipediaArticle) {

@@ -12,6 +12,7 @@ internal object QuestionSearch {
         Triple(listOf("sky","blue"),"Рэлеевское рассеяние","Rayleigh scattering"),
         Triple(listOf("океан","свет"),"Биолюминесценция","Bioluminescence"),
         Triple(listOf("sea","glow"),"Биолюминесценция","Bioluminescence"),
+        Triple(listOf("сн","вид"),"Сновидение","Dream"),
         Triple(listOf("сон","вид"),"Сновидение","Dream"),
         Triple(listOf("dream","sleep"),"Сновидение","Dream"),
         Triple(listOf("кораб","плав"),"Закон Архимеда","Archimedes' principle"),
@@ -27,12 +28,17 @@ internal object QuestionSearch {
         Triple(listOf("растен","свет"),"Фотосинтез","Photosynthesis"),
         Triple(listOf("plant","light"),"Фотосинтез","Photosynthesis"),
         Triple(listOf("интернет","работ"),"Интернет","Internet"),
+        Triple(listOf("птиц","мигр"),"Миграция птиц","Bird migration"),
+        Triple(listOf("земл","вращ"),"Вращение Земли","Earth\u0027s rotation"),
+        Triple(listOf("гром","молн"),"Молния","Lightning"),
+        Triple(listOf("гравитац","врем"),"Гравитационное замедление времени","Gravitational time dilation"),
+        Triple(listOf("врем","замедл"),"Замедление времени","Time dilation"),
         Triple(listOf("internet","work"),"Интернет","Internet")
     )
     private fun tokens(value: String) = value.lowercase().replace('ё','е').map { if (it.isLetterOrDigit()) it else ' ' }
         .joinToString("").split(' ').filter { it.isNotBlank() }
     fun isQuestion(text: String): Boolean = text.trim().endsWith("?") ||
-        tokens(text).firstOrNull() in filler
+        tokens(text).firstOrNull()?.let { it in filler } == true
     fun queries(text: String, language: Language): List<String> {
         val raw = text.trim().take(160)
         if (!isQuestion(raw)) return listOf(raw)

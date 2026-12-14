@@ -86,6 +86,7 @@ internal val LocalShareService = compositionLocalOf<ShareService> { error("Share
 internal val wikipediaService = WikipediaService()
 internal val likedArticlesStore = LikedArticlesStore(createStore("liked_articles_store"))
 internal val settings = Settings()
+internal val discoveryHistory = com.github.terrakok.wikwok.data.DiscoveryHistoryStore(settings)
 
 internal expect fun createStore(name: String): KStore<LikedArticles>
 internal expect fun clipEntryOf(text: String): ClipEntry

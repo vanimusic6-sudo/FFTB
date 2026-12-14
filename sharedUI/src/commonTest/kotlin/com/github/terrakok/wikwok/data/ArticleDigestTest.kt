@@ -26,6 +26,6 @@ class ArticleDigestTest {
     @Test fun shortExtractDoesNotTreatDependentSentenceAsIndependentFact() {
         val lead = "A pulsar is a rotating neutron star with a very strong magnetic field."
         val dependent = "It can produce beams of radiation because of the intense magnetic field."
-        assertEquals(listOf(lead), ArticleDigest.summary("$lead $dependent", "Pulsar"))
+        assertEquals(listOf("$lead $dependent"), ArticleDigest.summary("$lead $dependent", "Pulsar"))
     }
 }
