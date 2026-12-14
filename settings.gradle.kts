@@ -11,6 +11,7 @@ pluginManagement {
             }
         }
         gradlePluginPortal()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         maven("https://packages.jetbrains.team/maven/p/cmp/dev")
     }
@@ -26,10 +27,8 @@ dependencyResolutionManagement {
               	includeGroupByRegex("android.*")
             }
         }
-        // Restrict the Google Cloud Maven Central mirror to Haze artifacts.
-        maven("https://maven-central.storage-download.googleapis.com/maven2/") {
-            content { includeGroup("dev.chrisbanes.haze") }
-        }
+        // Maven Central mirror hosted by Google; use for all Central artifacts.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         maven("https://packages.jetbrains.team/maven/p/cmp/dev")
     }
