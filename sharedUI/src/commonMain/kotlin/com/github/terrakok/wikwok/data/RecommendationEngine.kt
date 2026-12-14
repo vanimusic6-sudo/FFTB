@@ -45,7 +45,7 @@ internal class RecommendationEngine(private val settings: Settings, private val 
         }
     }
     fun impression(article: WikipediaArticle) {
-        profile = profile.copy(seen = (profile.seen.filterNot { it == article.identity } + article.identity).takeLast(600))
+        profile = profile.copy(seen = (profile.seen.filterNot { it == article.identity } + article.identity).takeLast(1500))
         persist()
     }
     fun feedback(article: WikipediaArticle, amount: Float) {
@@ -65,7 +65,7 @@ internal class RecommendationEngine(private val settings: Settings, private val 
     fun seenKeys() = profile.seen.toSet()
     fun seed(language: Language, likes: List<WikipediaArticle>, turn: Int): Pair<WikipediaArticle, String?>? {
         val pool = (likes.asReversed() + profile.seeds).filter { it.language.code == language.code && it.source.isWiki }.distinctBy { it.identity }.take(24)
-        val supported = supportedSeeds(pool)
+        val supported = supportedSeeds(pool).filter { a -> pool.count { b -> b.identity != a.identity && specificSimilarity(a, b) } >= 1 }
         if (supported.isEmpty()) return null
         return supported[turn % supported.size] to null
     }
@@ -76,17 +76,12 @@ internal class RecommendationEngine(private val settings: Settings, private val 
             val interest = keys.sumOf { ((profile.weights[it] ?: 0f) + (likedFeatures[it] ?: 0).coerceAtMost(3) * .35f).toDouble() }.toFloat()
             val quality = editorialScore(article)
             val overlap = recent.takeLast(5).count { relatedTopics(it, article) }
-            return (interest / keys.size.coerceAtLeast(1)).coerceIn(-2f, 2f) + quality - overlap * 1.2f
+            return (interest / keys.size.coerceAtLeast(1)).coerceIn(-.8f, .8f) + quality - overlap * .8f
         }
-        val remaining = candidates.distinctBy { it.identity }.map { it to score(it) }.sortedByDescending { it.second }.map { it.first }.toMutableList()
-        val result = mutableListOf<WikipediaArticle>()
-        while (remaining.isNotEmpty()) {
-            val used = result.takeLast(3).flatMap { it.categories }.toSet()
-            val index = if (result.size % 4 == 3) remaining.indexOfLast { it.categories.none { c -> c in used } }.coerceAtLeast(0)
-                else remaining.indexOfFirst { it.categories.none { c -> c in used } }.coerceAtLeast(0)
-            result.add(remaining.removeAt(index))
-        }
-        return result
+        // Ranking only. Diversity is handled once by the batch selector, not
+        // twice (the old second pass occasionally pulled the worst item forward).
+        return candidates.distinctBy { it.identity }.map { it to score(it) }
+            .sortedByDescending { it.second }.map { it.first }
     }
 }
 
@@ -111,7 +106,7 @@ internal fun topicOf(a: WikipediaArticle): String {
 private val genericTopicWords = setOf("about", "which", "their", "these", "those", "other", "first", "known", "being",
     "detailed", "educational", "properties", "article", "information", "который", "которые", "является", "также",
     "находится", "других", "первый", "известен", "составляет", "согласно", "статья", "сведения")
-internal fun relatedTopics(a: WikipediaArticle, b: WikipediaArticle): Boolean {
+internal fun specificSimilarity(a: WikipediaArticle, b: WikipediaArticle): Boolean {
     val ac = a.categories.filter(::usefulCategory).map { it.substringAfter(':').lowercase() }.toSet()
     val bc = b.categories.filter(::usefulCategory).map { it.substringAfter(':').lowercase() }.toSet()
     if (ac.intersect(bc).isNotEmpty()) return true
@@ -119,9 +114,10 @@ internal fun relatedTopics(a: WikipediaArticle, b: WikipediaArticle): Boolean {
     val aw = words(a); val bw = words(b)
     val common = aw.intersect(bw).size
     if (common >= 3 && common.toFloat() / minOf(aw.size, bw.size).coerceAtLeast(1) >= .26f) return true
-    val topic = topicOf(a)
-    return topic != "other" && topic == topicOf(b)
+    return false
 }
+internal fun relatedTopics(a: WikipediaArticle, b: WikipediaArticle): Boolean =
+    specificSimilarity(a, b) || (topicOf(a) != "other" && topicOf(a) == topicOf(b))
 internal fun supportedSeeds(pool: List<WikipediaArticle>): List<WikipediaArticle> =
     pool.distinctBy { it.identity }.filter { a -> pool.any { b -> b.identity != a.identity && relatedTopics(a, b) } }
 
@@ -149,10 +145,12 @@ internal fun diverseBatch(ranked: List<WikipediaArticle>, related: List<Wikipedi
         val repeatedSource = history.takeLast(2).size == 2 && history.takeLast(2).all { it.source == lastSource }
         val allowed = if (repeatedSource) eligible.filter { it.source != lastSource }.ifEmpty { eligible } else eligible
         val sourceCounts = (recent.takeLast(6) + out).groupingBy { it.source }.eachCount()
-        val candidates = allowed.sortedBy { sourceCounts[it.source] ?: 0 }
-        val wantPersonal = out.size % 5 == 3 && personalized < 2
+        val candidates = allowed.sortedWith(compareBy<WikipediaArticle> { a ->
+            (recent.takeLast(6) + out.takeLast(6)).count { relatedTopics(it, a) }
+        }.thenBy { (sourceCounts[it.source] ?: 0).coerceAtMost(3) })
+        val wantPersonal = out.size % 6 == 4 && personalized < 2
         val next = if (wantPersonal) candidates.firstOrNull { it.identity in personalIds } ?: candidates.first()
-            else candidates.firstOrNull { it.identity !in personalIds } ?: candidates.first()
+            else candidates.firstOrNull { it.identity !in personalIds } ?: break
         if (next.identity in personalIds) personalized++
         out.add(next); pool.remove(next)
     }

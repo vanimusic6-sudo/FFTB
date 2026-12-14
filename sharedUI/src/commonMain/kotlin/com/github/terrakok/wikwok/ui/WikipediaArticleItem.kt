@@ -32,6 +32,7 @@ import coil3.compose.LocalPlatformContext
 import com.github.terrakok.wikwok.LocalImageLoader
 import com.github.terrakok.wikwok.LocalShareService
 import com.github.terrakok.wikwok.data.WikipediaArticle
+import com.github.terrakok.wikwok.data.ArticleDigest
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -66,6 +67,7 @@ fun WikipediaArticleItem(
     val context = LocalPlatformContext.current
     val loader = LocalImageLoader.current
     val share = LocalShareService.current
+    val digest = remember(article.title, article.extract) { ArticleDigest.preview(article.extract, article.title) }
     var artwork by remember(article.url) { mutableStateOf<FeedArtwork?>(null) }
     var imageFailed by remember(article.url) { mutableStateOf(false) }
     var imageAttempt by remember(article.url) { mutableIntStateOf(0) }
@@ -119,7 +121,7 @@ fun WikipediaArticleItem(
 
     BoxWithConstraints(modifier.background(FeedBlack).clipToBounds()) {
         val compact = maxHeight < 610.dp
-        val previewLines = if (compact) 3 else 4
+        val previewLines = if (compact) 4 else 5
         val media = artwork
         val naturalAspect = media?.let { it.image.width.toFloat() / it.image.height.coerceAtLeast(1) }
             ?: if ((article.thumbnailWidth ?: 0) > 0 && (article.thumbnailHeight ?: 0) > 0)
@@ -195,13 +197,13 @@ fun WikipediaArticleItem(
                     lineHeight = if (compact) 27.sp else 30.sp, fontWeight = FontWeight.Bold, maxLines = 3,
                     overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(shadow = CaptionShadow,
                         textDirection = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr))
-                Text(article.extract, color = Color.White.copy(alpha = .90f), fontSize = 15.sp, lineHeight = 21.sp,
+                Text(digest, color = Color.White.copy(alpha = .90f), fontSize = 15.sp, lineHeight = 21.sp,
                     maxLines = previewLines, overflow = TextOverflow.Ellipsis,
                     style = LocalTextStyle.current.copy(shadow = CaptionShadow,
                         textDirection = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr))
                 FrostPress(onOpenArticle, Modifier.heightIn(min = 44.dp), glass = false, shape = RoundedCornerShape(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(stringResource(Res.string.read_more), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(Res.string.read_digest), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Icon(vectorResource(Res.drawable.ic_arrow_right), null, tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }

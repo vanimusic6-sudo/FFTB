@@ -35,12 +35,12 @@ internal object FrostMotion {
     fun <T> press(): SpringSpec<T> = spring(dampingRatio = .93f, stiffness = 680f)
     fun <T> fade(): TweenSpec<T> = tween(210, easing = easing)
     // Equal-depth changes are quick and quiet; a reader is a separate depth.
-    fun <T> tab(): TweenSpec<T> = tween(185, easing = CubicBezierEasing(.2f, .0f, .2f, 1f))
-    const val ReaderOpenMillis = 340
-    fun <T> readerOpen(): TweenSpec<T> = tween(ReaderOpenMillis, easing = CubicBezierEasing(.22f, .64f, .24f, 1f))
-    fun <T> readerReveal(): TweenSpec<T> = tween(230, easing = CubicBezierEasing(.2f, .55f, .25f, 1f))
-    fun <T> readerClose(): TweenSpec<T> = tween(270, easing = CubicBezierEasing(.4f, .0f, .65f, 1f))
-    fun <T> indicator(): SpringSpec<T> = spring(dampingRatio = .92f, stiffness = 510f)
+    fun <T> tab(): TweenSpec<T> = tween(220, easing = CubicBezierEasing(.25f, .1f, .25f, 1f))
+    const val ReaderOpenMillis = 290
+    fun <T> readerOpen(): TweenSpec<T> = tween(ReaderOpenMillis, easing = CubicBezierEasing(.2f, .72f, .25f, 1f))
+    fun <T> readerReveal(): TweenSpec<T> = tween(ReaderOpenMillis, easing = CubicBezierEasing(.2f, .72f, .25f, 1f))
+    fun <T> readerClose(): TweenSpec<T> = tween(230, easing = CubicBezierEasing(.4f, .0f, .3f, 1f))
+    fun <T> indicator(): SpringSpec<T> = spring(dampingRatio = .97f, stiffness = 380f)
 }
 
 internal fun Modifier.frost(

@@ -33,4 +33,8 @@
     <string name="search_clear">Clear search</string>
     <string name="search_empty">No matching articles.</string>
     <string name="search_more">More results</string>
+    <string name="digest">In brief</string>
+    <string name="original_text">Full text</string>
+    <string name="read_digest">Read in brief</string>
+    <string name="digest_note">Key sentences from the source, automatically selected. The full text is available in the next tab.</string>
 </resources>

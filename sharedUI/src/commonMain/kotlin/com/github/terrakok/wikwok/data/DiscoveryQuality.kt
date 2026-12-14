@@ -66,8 +66,8 @@ internal object DiscoveryTopics {
 }
 
 private val lowValueTitle = Regex(
-    "^(list of|lists of|timeline of|index of|outline of|category:|template:|список |списки |перечень |шаблон:|категория:|хронология )|" +
-        "(\\(disambiguation\\)|\\(значения\\)|school district|electoral district|railway station|municipal council|избирательный округ|сельское поселение)$",
+    "^(list of|lists of|timeline of|index of|outline of|season \u0020|category:|template:|список |списки |перечень |шаблон:|категория:|хронология )|" +
+        "(\\(disambiguation\\)|\\(значения\\)|school district|electoral district|railway station|municipal council|football season|избирательный округ|сельское поселение)$",
     RegexOption.IGNORE_CASE
 )
 private val lowValueLead = Regex(
@@ -76,10 +76,14 @@ private val lowValueLead = Regex(
     RegexOption.IGNORE_CASE
 )
 private val lowValueCategory = Regex(
-    "(^|:)(villages in |populated places in |civil parishes |school districts |electoral districts |railway stations in |" +
-        "населённые пункты |населенные пункты |сельские поселения |избирательные округа |железнодорожные станции )",
+    "(^|:)(villages in |populated places in |civil parishes |school districts |electoral districts |railway stations in |football clubs in |elections in |local elections |schools in |" +
+        "населённые пункты |населенные пункты |сельские поселения |избирательные округа |железнодорожные станции |футбольные клубы |выборы в |школы )",
     RegexOption.IGNORE_CASE
 )
+
+private val directoryLead = Regex("^(?:[^.!?]{0,100}?)(?:is|was) (?:a|an) (?:[a-z ]{0,30})(?:footballer|cricketer|politician|road|highway|bus route|school|company|television episode)\\b|(?:—|–)\\s*(?:[а-яё]+\\s+){0,3}(?:футболист|хоккеист|политик|автодорога|автобусный маршрут|эпизод телесериала)\\b", RegexOption.IGNORE_CASE)
+private val explanationSignal = Regex("because|discovered|phenomenon|process|mechanism|theory|experiment|invention|principle|adaptation|allows|causes|due to|consists of|originated|evolved|remarkable|потому|явление|механизм|процесс|теори|эксперимент|изобрет|принцип|адаптац|позволя|приводит|вследствие|благодаря|обнаружен|возникает|состоит|необычн|отличается", RegexOption.IGNORE_CASE)
+private fun explanationHits(a: WikipediaArticle) = explanationSignal.findAll(a.extract.take(1000)).take(5).count()
 
 /** Quality is separate from user preference. Search deliberately bypasses this gate. */
 internal fun discoveryEligible(a: WikipediaArticle, curated: Boolean = false): Boolean {
@@ -89,13 +93,17 @@ internal fun discoveryEligible(a: WikipediaArticle, curated: Boolean = false): B
         if (lowValueLead.containsMatchIn(a.extract.take(300)) ||
             a.categories.any { lowValueCategory.containsMatchIn(it) }) return false
         if (a.extract.length < 240 || a.pageLength in 1..1800) return false
+        if (directoryLead.containsMatchIn(a.extract.take(260)) && explanationHits(a) < 2) return false
+        if (topicOf(a) == "other" && explanationHits(a) == 0 && a.pageLength in 1..6500) return false
     }
-    if (a.source == EducationSource.WIKIVOYAGE && a.extract.length < 320) return false
+    if (a.source == EducationSource.WIKIVOYAGE && (a.extract.length < 320 || explanationHits(a) == 0)) return false
+    if (a.source == EducationSource.ARTIC && a.extract.length < 180) return false
     return true
 }
 
 internal fun editorialScore(a: WikipediaArticle): Float =
-    (a.extract.length.coerceAtMost(1000) / 1000f) * 1.2f +
-        (a.pageLength.coerceIn(0, 50000) / 50000f) * .65f +
+    explanationHits(a) * .48f +
+        (a.extract.length.coerceAtMost(700) / 700f) * .55f +
+        (a.pageLength.coerceIn(0, 35000) / 35000f) * .30f +
         (if (a.thumbnailWidth != null && a.thumbnailWidth >= 500) .25f else 0f) +
         (if (a.editorial) 1.4f else 0f)

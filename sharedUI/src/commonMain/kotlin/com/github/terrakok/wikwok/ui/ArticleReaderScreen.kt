@@ -34,6 +34,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlin.time.TimeSource
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.github.terrakok.wikwok.data.ArticleDigest
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import wikwok.composeapp.generated.resources.*
@@ -67,10 +71,15 @@ private fun articleBlocks(text: String): List<ReaderBlock> {
 internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) {
     var attempt by remember(article.url) { mutableIntStateOf(0) }
     var fullBlocks by remember(article.url) { mutableStateOf<List<ReaderBlock>?>(null) }
+    var digestBlocks by remember(article.url) { mutableStateOf<List<ReaderBlock>?>(null) }
+    var original by rememberSaveable(article.url) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var loading by remember(article.url) { mutableStateOf(true) }
     var failed by remember(article.url) { mutableStateOf(false) }
     val previewBlocks = remember(article.extract) { articleBlocks(article.extract) }
-    val blocks = fullBlocks ?: previewBlocks
+    val previewDigest = remember(article.extract, article.title) { ArticleDigest.summary(article.extract, article.title).map { ReaderBlock(it) } }
+    val blocks = if (original) fullBlocks ?: previewBlocks else digestBlocks ?: previewDigest
     val share = LocalShareService.current
     val uri = LocalUriHandler.current
     val rtl = if (article.language.isRtl) TextDirection.Rtl else TextDirection.Ltr
@@ -83,12 +92,15 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             // The request runs during the transition. Only publication of the
             // parsed result is deferred, not the request itself.
             val result = wikipediaService.getFullArticle(article)
-            val parsed = withContext(Dispatchers.Default) { articleBlocks(result) }
+            val parsed = withContext(Dispatchers.Default) {
+                articleBlocks(result) to ArticleDigest.summary(result, article.title).map { ReaderBlock(it) }
+            }
             if (attempt == 0) {
                 val remaining = FrostMotion.ReaderOpenMillis.toLong() + 40L - started.elapsedNow().inWholeMilliseconds
                 if (remaining > 0) delay(remaining)
             }
-            fullBlocks = parsed
+            fullBlocks = parsed.first
+            digestBlocks = parsed.second
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -102,6 +114,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
     Box(Modifier.fillMaxSize().background(FeedBlack)
         .windowInsetsPadding(WindowInsets.safeDrawing)) {
         LazyColumn(Modifier.fillMaxSize().hazeSource(readerHaze),
+            state = listState,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp, top = 78.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (article.thumbnail != null) {
@@ -118,10 +131,18 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     Text(article.source.labelFor(article.language) + " · " + article.language.code.uppercase(), color = Color.White.copy(alpha = .66f), fontSize = 13.sp)
                     Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(textDirection = rtl))
-
+                    Row(Modifier.fillMaxWidth().frost(RoundedCornerShape(20.dp), strong = true).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FrostPress({ original = false; scope.launch { listState.scrollToItem(0) } }, Modifier.weight(1f).height(42.dp), selected = !original, glass = !original) {
+                            Text(stringResource(Res.string.digest), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                        FrostPress({ original = true; scope.launch { listState.scrollToItem(0) } }, Modifier.weight(1f).height(42.dp), selected = original, glass = original) {
+                            Text(stringResource(Res.string.original_text), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    if (!original) Text(stringResource(Res.string.digest_note), color = Color.White.copy(alpha = .55f), fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
-            itemsIndexed(blocks, key = { index, _ -> "paragraph-$index" }) { _, block ->
+            itemsIndexed(blocks, key = { index, _ -> "${if (original) "original" else "digest"}-$index" }) { _, block ->
                 Text(block.text, color = if (block.heading) Color.White else Color(0xFFDFDFE4),
                     fontSize = if (block.heading) 23.sp else 17.sp,
                     lineHeight = if (block.heading) 29.sp else 27.sp,

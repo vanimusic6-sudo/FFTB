@@ -33,4 +33,8 @@
     <string name="search_clear">Очистить поиск</string>
     <string name="search_empty">Ничего не найдено.</string>
     <string name="search_more">Ещё результаты</string>
+    <string name="digest">Кратко</string>
+    <string name="original_text">Полный текст</string>
+    <string name="read_digest">Узнать больше</string>
+    <string name="digest_note">Ключевые предложения из источника, отобранные автоматически. Полный текст доступен рядом.</string>
 </resources>

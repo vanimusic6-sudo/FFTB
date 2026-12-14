@@ -57,7 +57,6 @@ import com.github.terrakok.wikwok.data.WikipediaService
 import com.github.terrakok.wikwok.theme.AppTheme
 import com.github.terrakok.wikwok.ui.LikedArticlesScreen
 import com.github.terrakok.wikwok.ui.WikipediaScreen
-import com.github.terrakok.wikwok.ui.StudyScreen
 import com.github.terrakok.wikwok.ui.ArticleSearchScreen
 import com.russhwolf.settings.Settings
 import io.github.xxfast.kstore.KStore
@@ -131,16 +130,16 @@ fun App(
                 // The reader is a modal-depth destination, not a tab. Keep the hub
                 // opaque underneath throughout both forward and reverse transitions.
                 transitionSpec = {
-                    (slideInVertically(animationSpec = FrostMotion.readerOpen()) { it / 3 } +
-                        fadeIn(animationSpec = FrostMotion.readerReveal(), initialAlpha = .72f)) togetherWith
+                    (slideInVertically(animationSpec = FrostMotion.readerOpen()) { it / 12 } +
+                        fadeIn(animationSpec = FrostMotion.readerReveal(), initialAlpha = 0f)) togetherWith
                         ExitTransition.KeepUntilTransitionsFinished
                 },
                 popTransitionSpec = {
-                    EnterTransition.None togetherWith (slideOutVertically(animationSpec = FrostMotion.readerClose()) { it / 3 } +
+                    EnterTransition.None togetherWith (slideOutVertically(animationSpec = FrostMotion.readerClose()) { it / 12 } +
                         fadeOut(animationSpec = FrostMotion.readerClose(), targetAlpha = 0f))
                 },
                 predictivePopTransitionSpec = {
-                    EnterTransition.None togetherWith (slideOutVertically(animationSpec = FrostMotion.readerClose()) { it / 3 } +
+                    EnterTransition.None togetherWith (slideOutVertically(animationSpec = FrostMotion.readerClose()) { it / 12 } +
                         fadeOut(animationSpec = FrostMotion.readerClose(), targetAlpha = 0f))
                 },
                 entryDecorators = listOf(
@@ -211,6 +210,8 @@ private fun FeedHub(
     initiallySaved: Boolean = false
 ) {
     var tab by rememberSaveable { mutableIntStateOf(if (initiallySaved) 2 else 0) }
+    // Older installations may restore the removed Study tab.
+    LaunchedEffect(tab) { if (tab == 1) tab = 0 }
     val stateHolder = rememberSaveableStateHolder()
     val chromeHaze = rememberHazeState()
     val tabBackState = rememberNavigationEventState(NavigationEventInfo.None)
@@ -239,7 +240,6 @@ private fun FeedHub(
                     when (selectedTab) {
                         2 -> LikedArticlesScreen(onOpenArticle = { if (active && tab == 2) onOpenArticle(it) },
                             onOpenDiscussion = { if (active && tab == 2) onOpenDiscussion(it) })
-                        1 -> StudyScreen()
                         else -> WikipediaScreen(active = active && tab == 0, onSearch = { if (active && tab == 0) onSearch(it) },
                             onOpenArticle = { if (active && tab == 0) onOpenArticle(it) },
                             onOpenDiscussion = { if (active && tab == 0) onOpenDiscussion(it) })
@@ -262,7 +262,7 @@ private fun FeedHub(
                 transitionSpec = { fadeIn(FrostMotion.tab()) togetherWith fadeOut(FrostMotion.tab()) },
                 label = "tab-title"
             ) { selectedTab ->
-                Text(stringResource(when (selectedTab) { 1 -> Res.string.study; 2 -> Res.string.saved; else -> Res.string.discover }),
+                Text(stringResource(if (selectedTab == 2) Res.string.saved else Res.string.discover),
                     color = Color.White.copy(alpha = .9f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
@@ -272,11 +272,11 @@ private fun FeedHub(
                 .padding(horizontal = 22.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
-            BoxWithConstraints(Modifier.widthIn(max = 338.dp).fillMaxWidth()
+            BoxWithConstraints(Modifier.widthIn(max = 260.dp).fillMaxWidth()
                 .backdropGlass(chromeHaze, RoundedCornerShape(28.dp)).padding(4.dp)) {
-                val tabWidth = maxWidth / 3
+                val tabWidth = maxWidth / 2
                 val indicator = androidx.compose.animation.core.animateFloatAsState(
-                    tab.toFloat(), FrostMotion.indicator(), label = "tab-indicator"
+                    if (tab == 2) 1f else 0f, FrostMotion.indicator(), label = "tab-indicator"
                 )
                 Box(Modifier.width(tabWidth).height(48.dp)
                     .graphicsLayer { translationX = tabWidth.toPx() * indicator.value }
@@ -284,9 +284,6 @@ private fun FeedHub(
                 Row(Modifier.fillMaxWidth()) {
                     FeedTab(stringResource(Res.string.discover), vectorResource(if (tab == 0) Res.drawable.ic_home_fill else Res.drawable.ic_home), tab == 0, Modifier.weight(1f)) {
                         if (active) tab = 0
-                    }
-                    FeedTab(stringResource(Res.string.study), vectorResource(Res.drawable.ic_study), tab == 1, Modifier.weight(1f)) {
-                        if (active) tab = 1
                     }
                     FeedTab(stringResource(Res.string.saved), vectorResource(if (tab == 2) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite), tab == 2, Modifier.weight(1f)) {
                         if (active) tab = 2

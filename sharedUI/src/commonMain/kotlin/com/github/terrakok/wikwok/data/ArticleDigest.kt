@@ -1,0 +1,109 @@
+package com.github.terrakok.wikwok.data
+
+/**
+ * Extractive reading mode. Every selected sentence comes from the source.
+ * No generated facts, numeric edits, deleted qualifiers or external AI requests.
+ */
+internal object ArticleDigest {
+    private val abbreviations = setOf("г.", "гг.", "в.", "вв.", "им.", "рис.", "см.", "др.", "т.", "д.", "п.", "н.", "э.",
+        "e.g.", "i.e.", "etc.", "mr.", "mrs.", "ms.", "dr.", "prof.", "fig.", "vs.", "st.", "no.", "approx.")
+    private val dependentStart = Regex("^(он|она|оно|они|это|этот|эта|эти|такие|такой|таким образом|однако|поэтому|кроме того|например|также|его|её|их|it|he|she|they|this|these|those|such|however|therefore|thus|for example|in addition|also|its|their)\\b", RegexOption.IGNORE_CASE)
+    private val mechanism = Regex("(позволя|благодаря|вследствие|приводит|обусловлен|возникает|работает|способен|способна|используется|отличается|состоит|превраща|вызыва|связано|открыт|обнаружен|уникальн|необычн|because|enables|allows|causes|results in|due to|works|consists of|discovered|produces|unique|unusual|can reach|capable of|used to)", RegexOption.IGNORE_CASE)
+    private val heading = Regex("^={2,6}\\s*(.*?)\\s*={2,6}$")
+    private val appendix = Regex("^(references|notes|bibliography|external links|see also|further reading|примечания|литература|ссылки|см\\. также|источники)$", RegexOption.IGNORE_CASE)
+    private val citation = Regex("\\[(?:\\d+(?:\\s*[,–-]\\s*\\d+)*)\\]")
+    private val whitespace = Regex("\\s+")
+    private data class Candidate(val text: String, val order: Int, val paragraph: Int)
+
+    // Do not split decimals, initials, common abbreviations or incomplete API excerpts.
+    internal fun sentences(text: String): List<String> {
+        val cleaned = whitespace.replace(citation.replace(text, ""), " ").trim()
+        val out = mutableListOf<String>()
+        var start = 0
+        var i = 0
+        while (i < cleaned.length) {
+            val ch = cleaned[i]
+            if (ch == '.' || ch == '!' || ch == '?') {
+                var end = i + 1
+                while (end < cleaned.length && cleaned[end] in "\"»”’')]}") end++
+                if (end == cleaned.length || cleaned[end].isWhitespace()) {
+                    val token = cleaned.substring(start, i + 1).substringAfterLast(' ').lowercase()
+                    val initial = token.length == 2 && token[0].isLetter()
+                    val ellipsis = ch == '.' && (i > 0 && cleaned[i - 1] == '.')
+                    val next = cleaned.getOrNull(end + 1)
+                    if (!initial && token !in abbreviations && !ellipsis && (next == null || !next.isLowerCase())) {
+                        val sentence = cleaned.substring(start, end).trim()
+                        if (sentence.isNotBlank()) out += sentence
+                        start = end
+                        i = end - 1
+                    }
+                }
+            }
+            i++
+        }
+        return out
+    }
+
+    private fun candidates(text: String): List<Candidate> {
+        val out = mutableListOf<Candidate>()
+        var skip = false
+        var paragraph = 0
+        text.take(120000).lineSequence().forEach { raw ->
+            val line = raw.trim()
+            val section = heading.matchEntire(line)?.groupValues?.get(1)
+            if (section != null) {
+                skip = appendix.containsMatchIn(section)
+            } else if (!skip && line.isNotEmpty()) {
+                sentences(line).forEach { s -> out += Candidate(s, out.size, paragraph) }
+                paragraph++
+            }
+        }
+        return out
+    }
+    private fun meaningful(s: String) = s.length in 45..420 && !dependentStart.containsMatchIn(s) &&
+        s.count { it.isLetter() } >= s.length * .55f &&
+        s.count { it == '(' || it == '[' } <= 2
+
+    private fun words(s: String) = s.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }
+        .joinToString("").split(' ').filter { it.length >= 4 }.toSet()
+    private fun overlap(a: String, b: String): Float {
+        val aw = words(a); val bw = words(b)
+        return aw.intersect(bw).size.toFloat() / minOf(aw.size, bw.size).coerceAtLeast(1)
+    }
+    private fun score(c: Candidate, title: String): Float {
+        val titleWords = words(title)
+        val matches = words(c.text).intersect(titleWords).size.coerceAtMost(3)
+        val lengthPenalty = if (c.text.length > 250) .9f else 0f
+        return mechanism.findAll(c.text).take(3).count() * 1.5f + matches * .6f +
+            (if (c.text.any { it.isDigit() }) .35f else 0f) - lengthPenalty
+    }
+
+    fun preview(text: String, title: String, budget: Int = 270): String {
+        val all = candidates(text).filter { meaningful(it.text) }
+        val short = all.filter { it.text.length <= budget }
+        val first = short.firstOrNull() ?: return all.firstOrNull()?.text ?: text.trim()
+        val next = short.drop(1).filter { it.paragraph == first.paragraph &&
+            it.order == first.order + 1 && first.text.length + it.text.length + 1 <= budget }
+            .maxByOrNull { score(it, title) }
+        return listOfNotNull(first.text, next?.text).joinToString(" ")
+    }
+
+    fun summary(text: String, title: String, budget: Int = 1150): List<String> {
+        val all = candidates(text).filter { meaningful(it.text) }
+        if (all.isEmpty()) return listOf(text.trim()).filter { it.isNotEmpty() }
+        val picked = mutableListOf<Candidate>()
+        val first = all.first()
+        picked += first
+        var used = first.text.length
+        // Pick self-contained facts, keep their original order, avoid repetition.
+        val ranked = all.drop(1).sortedByDescending { score(it, title) }
+        for (c in ranked) {
+            if (picked.size >= 5) break
+            if (used + c.text.length + 2 > budget || picked.any { overlap(it.text, c.text) >= .64f }) continue
+            if (c.paragraph != first.paragraph && c.order > 1 && words(c.text).intersect(words(title)).isEmpty()) continue
+            picked += c
+            used += c.text.length + 2
+        }
+        return picked.sortedBy { it.order }.map { it.text }
+    }
+}

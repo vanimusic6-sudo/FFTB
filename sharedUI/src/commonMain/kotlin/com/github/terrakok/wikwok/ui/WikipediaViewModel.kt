@@ -32,6 +32,7 @@ class WikipediaViewModel(
     private var visibleSince = TimeSource.Monotonic.markNow()
     private var dwellCredited = false
     private val creditedViews = mutableSetOf<String>()
+    private val openedViews = mutableSetOf<String>()
     private var currentIndex = 0
     private var automaticRetries = 0
     private var cacheWrite: Job? = null
@@ -41,13 +42,13 @@ class WikipediaViewModel(
         loadMoreArticles()
     }
     private fun restoreFeed(language: Language) {
-        val cached = runCatching { json.decodeFromString<List<WikipediaArticle>>(settings.getString("feed_cache_v3_${language.code}", "[]")) }
-            .getOrDefault(emptyList()).filter { it.language.code == language.code && it.identity !in engine.seenKeys() }
+        val cached = runCatching { json.decodeFromString<List<WikipediaArticle>>(settings.getString("feed_cache_v4_${language.code}", "[]")) }
+            .getOrDefault(emptyList()).filter { it.language.code == language.code && it.identity !in engine.seenKeys() && discoveryEligible(it, it.editorial) }
         _uiState.value = WikipediaUiState(articles = cached.take(24))
     }
     private fun cacheFeed() {
         val snapshot = _uiState.value.articles.drop(currentIndex + 1).take(24)
-        val key = "feed_cache_v3_${_selectedLanguage.value.code}"
+        val key = "feed_cache_v4_${_selectedLanguage.value.code}"
         cacheWrite?.cancel()
         cacheWrite = viewModelScope.launch(Dispatchers.Default) {
             delay(250)
@@ -130,9 +131,13 @@ class WikipediaViewModel(
                     results.close()
                     publish(discovery, related, limit = (16 - added).coerceAtLeast(2))
                 }
-                if (added < 4) {
-                    val extra = safe { wikipediaService.getTopicArticles(language, batchTurn + 5) }
-                    publish(extra, limit = 10)
+                if (added < 8) {
+                    val extra = supervisorScope {
+                        val a = async { safe { wikipediaService.getTopicArticles(language, batchTurn + 5) } }
+                        val b = async { safe { wikipediaService.getTopicArticles(language, batchTurn + 9) } }
+                        a.await() + b.await()
+                    }
+                    publish(extra, limit = 12)
                 }
                 if (added == 0) {
                     // A final independent pool, but never bypass the quality filter.
@@ -165,13 +170,13 @@ class WikipediaViewModel(
     fun meaningfulView(article: WikipediaArticle) {
         if (visible?.identity == article.identity && !dwellCredited && creditedViews.add(article.identity)) {
             dwellCredited = true
-            engine.feedback(article, .18f)
+            engine.feedback(article, .12f)
         }
     }
     fun openedArticle(article: WikipediaArticle) {
         dwellCredited = true
         creditedViews.add(article.identity)
-        engine.feedback(article, .35f)
+        if (openedViews.add(article.identity)) engine.feedback(article, .22f)
     }
     fun toggleLike(article: WikipediaArticle) {
         val alreadyLiked = article.identity in likedArticles.value

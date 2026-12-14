@@ -50,7 +50,7 @@ data class WikipediaArticle(
 class WikipediaService {
     private val client: HttpClient = HttpClient {
         install(HttpTimeout) { requestTimeoutMillis = 9000; connectTimeoutMillis = 5000; socketTimeoutMillis = 7000 }
-        defaultRequest { header("Api-User-Agent", "FFTB/0.7.1 (https://github.com/vanimusic6-sudo/FFTB)") }
+        defaultRequest { header("Api-User-Agent", "FFTB/0.8.0 (https://github.com/vanimusic6-sudo/FFTB)") }
     }
     private val educationCatalog = EducationCatalog(client)
     private val cacheLock = Mutex()
@@ -173,7 +173,7 @@ class WikipediaService {
 
     private suspend fun candidateQuery(language: Language, generator: Map<String, Any>, source: EducationSource, search: Boolean): JsonObject =
         query(language, generator + mapOf("action" to "query", "prop" to if (search) "extracts|info|pageimages|pageprops" else "extracts|info|pageimages|categories|pageprops",
-            "inprop" to "url", "exintro" to 1, "exlimit" to 20, "exchars" to if (search) 420 else 1000, "explaintext" to 1,
+            "inprop" to "url", "exintro" to 1, "exlimit" to 20, "exchars" to if (search) 420 else 1200, "explaintext" to 1,
             "piprop" to "thumbnail", "pithumbsize" to if (search) 330 else 960, "pilimit" to 20,
             "ppprop" to "disambiguation") + (if (search) emptyMap() else mapOf("clshow" to "!hidden", "cllimit" to 100)), source)
 
