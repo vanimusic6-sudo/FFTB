@@ -28,7 +28,8 @@ import com.github.terrakok.wikwok.likedArticlesStore
  * Screen that displays all liked articles
  */
 @Composable
-fun LikedArticlesScreen(onOpenArticle: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit) {
+fun LikedArticlesScreen(onOpenArticle: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit,
+    onOpenDiscussion: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit) {
     val viewModel = viewModel { LikedArticlesViewModel(likedArticlesStore) }
     val likedArticles by viewModel.likedArticles.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState { likedArticles.size }
@@ -72,7 +73,8 @@ fun LikedArticlesScreen(onOpenArticle: (com.github.terrakok.wikwok.data.Wikipedi
                     modifier = Modifier.fillMaxSize(),
                     isLiked = true,
                     onLikeClick = { viewModel.toggleLike(article) },
-                    onOpenArticle = { onOpenArticle(article) }
+                    onOpenArticle = { onOpenArticle(article) },
+                    onOpenDiscussion = { onOpenDiscussion(article) }
                 )
             }
         }

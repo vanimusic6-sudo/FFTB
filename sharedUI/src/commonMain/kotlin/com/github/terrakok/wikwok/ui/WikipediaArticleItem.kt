@@ -12,6 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +66,7 @@ fun WikipediaArticleItem(
     isLiked: Boolean,
     onLikeClick: () -> Unit,
     onOpenArticle: () -> Unit,
+    onOpenDiscussion: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalPlatformContext.current
@@ -70,7 +74,7 @@ fun WikipediaArticleItem(
     val share = LocalShareService.current
     val state = rememberHazeState()
     val cover = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).crossfade(180).build() }
-    val ambient = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).size(192).build() }
+    val ambient = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).size(64).build() }
     var pulse by remember(article.url) { mutableIntStateOf(0) }
     var burst by remember(article.url) { mutableIntStateOf(0) }
     var pending by remember(article.url) { mutableStateOf(false) }
@@ -118,6 +122,9 @@ fun WikipediaArticleItem(
         val immersive = isImmersiveCover(article.thumbnailWidth, article.thumbnailHeight, maxWidth.value / maxHeight.value.coerceAtLeast(1f))
         val captionHeight = (maxHeight * .54f).coerceIn(220.dp, 440.dp)
         val artworkHeight = (maxHeight * if (compact) .43f else .49f).coerceAtLeast(150.dp)
+        val artworkWidth = (maxWidth - 40.dp).coerceAtLeast(1.dp)
+        val imageAspect = if ((article.thumbnailWidth ?: 0) > 0 && (article.thumbnailHeight ?: 0) > 0)
+            article.thumbnailWidth!!.toFloat() / article.thumbnailHeight!! else null
         Box(Modifier.fillMaxSize().hazeSource(state).pointerInput(article.url) {
             detectTapGestures(onDoubleTap = {
                 if (!currentLike) toggle() else pulse++
@@ -129,15 +136,25 @@ fun WikipediaArticleItem(
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 AsyncImage(model = ambient, contentDescription = null, imageLoader = loader,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(44.dp))
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .40f)))
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(100.dp))
+                Box(Modifier.fillMaxSize().background(Color(0xFF17191D).copy(alpha = .48f)))
                 Box(Modifier.align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(top = 58.dp, start = 16.dp, end = 16.dp)
+                    .padding(top = 58.dp, start = 20.dp, end = 20.dp)
                     .fillMaxWidth().height(artworkHeight),
                     contentAlignment = Alignment.Center) {
+                    var decodedAspect by remember(article.url) { mutableStateOf<Float?>(null) }
+                    val aspect = imageAspect ?: decodedAspect ?: 1f
+                    val fittedWidth = minOf(artworkWidth, artworkHeight * aspect).coerceAtLeast(1.dp)
+                    val fittedHeight = minOf(artworkHeight, artworkWidth / aspect).coerceAtLeast(1.dp)
                     AsyncImage(model = cover, contentDescription = article.title, imageLoader = loader,
-                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                        onSuccess = { result ->
+                            val size = result.painter.intrinsicSize
+                            if (size.width.isFinite() && size.height.isFinite() && size.width > 0f && size.height > 0f)
+                                decodedAspect = size.width / size.height
+                        },
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(fittedWidth, fittedHeight).featherArtwork())
                 }
             }
         }
@@ -146,7 +163,7 @@ fun WikipediaArticleItem(
             .hazeEffect(state, style = HazeStyle(
                 backgroundColor = FeedBlack,
                 tint = HazeTint(Color.Black.copy(alpha = .22f)),
-                blurRadius = 28.dp, noiseFactor = .025f
+                blurRadius = 52.dp, noiseFactor = .018f
             )) {
                 inputScale = HazeInputScale.Fixed(.5f)
                 mask = Brush.verticalGradient(0f to Color.Transparent, .32f to Color.Black.copy(alpha = .32f), .8f to Color.Black)
@@ -161,7 +178,7 @@ fun WikipediaArticleItem(
         )))
         Row(Modifier.align(Alignment.BottomCenter)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 18.dp, end = 10.dp, bottom = 76.dp).fillMaxWidth(),
+            .padding(start = 20.dp, end = 72.dp, bottom = 76.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,8 +203,12 @@ fun WikipediaArticleItem(
                     }
                 }
             }
-            Column(Modifier.padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        }
+        Column(Modifier.align(Alignment.CenterEnd)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .padding(end = 12.dp).offset(y = if (compact) 26.dp else 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val heartTint by animateColorAsState(if (isLiked) LikePink else Color.White, FrostMotion.fade())
                 FrostPress(toggle, Modifier.size(48.dp), description = stringResource(Res.string.like), glass = false, shape = CircleShape) {
                     Icon(vectorResource(if (isLiked) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite),
@@ -195,11 +216,13 @@ fun WikipediaArticleItem(
                             scaleX = sideScale.value; scaleY = sideScale.value
                         })
                 }
+                FrostPress(onOpenDiscussion, Modifier.size(48.dp), description = stringResource(Res.string.discussion), glass = false, shape = CircleShape) {
+                    Icon(vectorResource(Res.drawable.ic_discussion), null, tint = Color.White, modifier = Modifier.size(30.dp))
+                }
                 FrostPress({ share.share(article.url) }, Modifier.size(48.dp), description = stringResource(Res.string.share), glass = false, shape = CircleShape) {
                     Icon(vectorResource(Res.drawable.ic_share), null, tint = Color.White, modifier = Modifier.size(29.dp))
                 }
             }
-        }
         if (burstVisible) {
             Box(Modifier.align(Alignment.Center).size(132.dp)) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -234,4 +257,17 @@ fun WikipediaArticleItem(
             }
         }
     }
+}
+
+/** Fade the edges of the displayed image into its low-frequency backdrop. */
+private fun Modifier.featherArtwork(): Modifier = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}.drawWithContent {
+    drawContent()
+    val x = minOf(24.dp.toPx(), size.width * .12f) / size.width.coerceAtLeast(1f)
+    val y = minOf(24.dp.toPx(), size.height * .12f) / size.height.coerceAtLeast(1f)
+    drawRect(brush = Brush.horizontalGradient(0f to Color.Transparent, x to Color.Black,
+        1f - x to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    drawRect(brush = Brush.verticalGradient(0f to Color.Transparent, y to Color.Black,
+        1f - y to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
 }

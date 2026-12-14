@@ -20,4 +20,9 @@
     <string name="open_source">Оригинал в Википедии</string>
     <string name="saved_hint">Отмечайте понравившиеся статьи, чтобы найти их здесь.</string>
     <string name="search_languages">Поиск языков</string>
+    <string name="discussion">Обсуждение</string>
+    <string name="discussion_hint">Страница обсуждения Википедии · сообщения редакторов. Только чтение.</string>
+    <string name="discussion_error">Не удалось загрузить обсуждение.</string>
+    <string name="discussion_empty">Для этой статьи нет доступного текста обсуждения.</string>
+    <string name="open_discussion_source">Открыть обсуждение в Википедии</string>
 </resources>

@@ -8,6 +8,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -30,6 +34,46 @@ data class WikipediaArticle(
  */
 class WikipediaService {
     private val client: HttpClient = HttpClient { install(HttpTimeout) { requestTimeoutMillis = 25000; connectTimeoutMillis = 12000 } }
+
+    /** Resolve the article's talk ID, then fetch its rendered content. */
+    suspend fun getDiscussion(article: WikipediaArticle): DiscussionPage {
+        require(popularLanguages.any { it.code == article.language.code })
+        val host = "https://${article.language.code}.wikipedia.org"
+        val api = "$host/w/api.php"
+        val fallback = "$host/wiki/" + ("Talk:" + article.title.replace(' ', '_')).encodeURLParameter()
+        val lookup = client.get(api) {
+            parameter("action", "query")
+            parameter("format", "json")
+            parameter("formatversion", 2)
+            parameter("pageids", article.id)
+            parameter("prop", "info")
+            parameter("inprop", "talkid")
+            parameter("origin", "*")
+        }.body<String>()
+        val response = Json.parseToJsonElement(lookup).jsonObject
+        if (response["error"] != null) error("Talk page lookup failed")
+        val page = response["query"]?.jsonObject?.get("pages")?.jsonArray?.firstOrNull()?.jsonObject
+            ?: error("Article lookup failed")
+        val talkId = page["talkid"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }
+            ?: return DiscussionPage(fallback, emptyList())
+        val parsed = client.get(api) {
+            parameter("action", "parse")
+            parameter("format", "json")
+            parameter("formatversion", 2)
+            parameter("pageid", talkId)
+            parameter("prop", "text")
+            parameter("disableeditsection", 1)
+            parameter("redirects", 1)
+            parameter("origin", "*")
+        }.body<String>()
+        val root = Json.parseToJsonElement(parsed).jsonObject
+        if (root["error"] != null) error("Talk page fetch failed")
+        val data = root["parse"]?.jsonObject ?: error("Talk page missing")
+        val html = data["text"]?.jsonPrimitive?.contentOrNull ?: error("Talk page text missing")
+        val title = data["title"]?.jsonPrimitive?.contentOrNull ?: "Talk:" + article.title
+        val url = "$host/wiki/" + title.replace(' ', '_').encodeURLParameter()
+        return DiscussionPage(url, withContext(Dispatchers.Default) { parseDiscussionHtml(html) })
+    }
 
     /** Fetch the entire plain-text extract, not the five-sentence feed preview. */
     suspend fun getFullArticle(article: WikipediaArticle): String {

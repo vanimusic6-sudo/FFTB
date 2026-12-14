@@ -32,7 +32,8 @@ import wikwok.composeapp.generated.resources.*
  */
 @Composable
 fun WikipediaScreen(
-    onOpenArticle: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit
+    onOpenArticle: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit,
+    onOpenDiscussion: (com.github.terrakok.wikwok.data.WikipediaArticle) -> Unit
 ) {
     val viewModel = viewModel { WikipediaViewModel(wikipediaService, likedArticlesStore, settings) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -119,7 +120,8 @@ fun WikipediaScreen(
                             modifier = Modifier.fillMaxSize(),
                             isLiked = isLiked,
                             onLikeClick = { viewModel.toggleLike(article) },
-                            onOpenArticle = { onOpenArticle(article) }
+                            onOpenArticle = { onOpenArticle(article) },
+                            onOpenDiscussion = { onOpenDiscussion(article) }
                         )
                     } else if (uiState.error != null) {
                         // Error UI for pagination failures
@@ -176,15 +178,18 @@ fun WikipediaScreen(
             onDismiss = { isBottomSheetVisible = false }
         )
 
-        GlassAction(
+        FrostPress(
+            onClick = { isBottomSheetVisible = true },
             modifier = Modifier.align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(top = 8.dp, end = 16.dp),
-            onClick = { isBottomSheetVisible = true }
+                .padding(top = 6.dp, end = 20.dp).height(44.dp),
+            description = stringResource(Res.string.select_language),
+            glass = false
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 4.dp)) {
                 Icon(vectorResource(Res.drawable.ic_language), null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Text(selectedLanguage.code.uppercase(), color = Color.White, fontWeight = FontWeight.Medium, fontSize = 10.sp)
+                Text(selectedLanguage.code.uppercase(), color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             }
         }
     }

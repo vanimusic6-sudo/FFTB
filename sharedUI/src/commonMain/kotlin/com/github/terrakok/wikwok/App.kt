@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.github.terrakok.wikwok.ui.ArticleReaderScreen
+import com.github.terrakok.wikwok.ui.DiscussionScreen
 import com.github.terrakok.wikwok.data.WikipediaArticle
 import wikwok.composeapp.generated.resources.*
 import wikwok.composeapp.generated.resources.ic_family_star
@@ -150,6 +151,9 @@ fun App(
                             active = backStack.lastOrNull() == MainDestination,
                             onOpenArticle = { article ->
                                 if (backStack.lastOrNull() == MainDestination) backStack.add(ArticleDestination(article))
+                            },
+                            onOpenDiscussion = { article ->
+                                if (backStack.lastOrNull() == MainDestination) backStack.add(DiscussionDestination(article))
                             }
                         )
                     }
@@ -161,8 +165,16 @@ fun App(
                             active = backStack.lastOrNull() == LikedArticlesDestination,
                             onOpenArticle = { article ->
                                 if (backStack.lastOrNull() == LikedArticlesDestination) backStack.add(ArticleDestination(article))
+                            },
+                            onOpenDiscussion = { article ->
+                                if (backStack.lastOrNull() == LikedArticlesDestination) backStack.add(DiscussionDestination(article))
                             }
                         )
+                    }
+                    entry<DiscussionDestination> { destination ->
+                        DiscussionScreen(destination.article, onBack = {
+                            if (backStack.lastOrNull() == destination) backStack.removeLastOrNull()
+                        })
                     }
                     entry<ArticleDestination> { destination ->
                         ArticleReaderScreen(destination.article, onBack = {
@@ -179,6 +191,7 @@ fun App(
 private fun FeedHub(
     active: Boolean,
     onOpenArticle: (WikipediaArticle) -> Unit,
+    onOpenDiscussion: (WikipediaArticle) -> Unit,
     initiallySaved: Boolean = false
 ) {
     var isSaved by rememberSaveable { mutableStateOf(initiallySaved) }
@@ -208,9 +221,11 @@ private fun FeedHub(
             stateHolder.SaveableStateProvider(saved) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF0A0B0D))) {
                     if (saved) {
-                        LikedArticlesScreen(onOpenArticle = { if (active && isSaved) onOpenArticle(it) })
+                        LikedArticlesScreen(onOpenArticle = { if (active && isSaved) onOpenArticle(it) },
+                            onOpenDiscussion = { if (active && isSaved) onOpenDiscussion(it) })
                     } else {
-                        WikipediaScreen(onOpenArticle = { if (active && !isSaved) onOpenArticle(it) })
+                        WikipediaScreen(onOpenArticle = { if (active && !isSaved) onOpenArticle(it) },
+                            onOpenDiscussion = { if (active && !isSaved) onOpenDiscussion(it) })
                     }
                 }
             }
@@ -219,7 +234,7 @@ private fun FeedHub(
         Row(
             Modifier.align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 16.dp, vertical = 13.dp),
+                .padding(horizontal = 20.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("fftb", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
@@ -276,6 +291,10 @@ private fun FeedTab(label: String, icon: androidx.compose.ui.graphics.vector.Ima
 }
 
 @Serializable
+@SerialName("discussion")
+internal data class DiscussionDestination(val article: WikipediaArticle) : NavKey
+
+@Serializable
 @SerialName("article")
 internal data class ArticleDestination(val article: WikipediaArticle) : NavKey
 
@@ -293,6 +312,7 @@ private val navSerializationConfig = SavedStateConfiguration {
             subclass(MainDestination::class, MainDestination.serializer())
             subclass(LikedArticlesDestination::class, LikedArticlesDestination.serializer())
             subclass(ArticleDestination::class, ArticleDestination.serializer())
+            subclass(DiscussionDestination::class, DiscussionDestination.serializer())
         }
     }
 }
