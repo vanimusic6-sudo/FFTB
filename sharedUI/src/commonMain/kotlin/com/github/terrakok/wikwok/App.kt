@@ -128,14 +128,17 @@ fun App(
                 // The reader is a modal-depth destination, not a tab. Keep the hub
                 // opaque underneath throughout both forward and reverse transitions.
                 transitionSpec = {
-                    slideInVertically(animationSpec = FrostMotion.readerOpen()) { it } togetherWith
+                    (slideInVertically(animationSpec = FrostMotion.readerOpen()) { it / 3 } +
+                        fadeIn(animationSpec = FrostMotion.readerReveal(), initialAlpha = .72f)) togetherWith
                         ExitTransition.KeepUntilTransitionsFinished
                 },
                 popTransitionSpec = {
-                    EnterTransition.None togetherWith slideOutVertically(animationSpec = FrostMotion.readerClose()) { it }
+                    EnterTransition.None togetherWith (slideOutVertically(animationSpec = FrostMotion.readerClose()) { it / 3 } +
+                        fadeOut(animationSpec = FrostMotion.readerClose(), targetAlpha = 0f))
                 },
                 predictivePopTransitionSpec = {
-                    EnterTransition.None togetherWith slideOutVertically(animationSpec = FrostMotion.readerClose()) { it }
+                    EnterTransition.None togetherWith (slideOutVertically(animationSpec = FrostMotion.readerClose()) { it / 3 } +
+                        fadeOut(animationSpec = FrostMotion.readerClose(), targetAlpha = 0f))
                 },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
@@ -247,10 +250,10 @@ private fun FeedHub(
                     .graphicsLayer { translationX = halfWidth.toPx() * indicator.value }
                     .frost(RoundedCornerShape(24.dp), selected = true))
                 Row(Modifier.fillMaxWidth()) {
-                    FeedTab(stringResource(Res.string.discover), vectorResource(Res.drawable.ic_home), !isSaved, Modifier.weight(1f)) {
+                    FeedTab(stringResource(Res.string.discover), vectorResource(if (isSaved) Res.drawable.ic_home else Res.drawable.ic_home_fill), !isSaved, Modifier.weight(1f)) {
                         if (active) isSaved = false
                     }
-                    FeedTab(stringResource(Res.string.saved), vectorResource(Res.drawable.ic_favorite), isSaved, Modifier.weight(1f)) {
+                    FeedTab(stringResource(Res.string.saved), vectorResource(if (isSaved) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite), isSaved, Modifier.weight(1f)) {
                         if (active) isSaved = true
                     }
                 }

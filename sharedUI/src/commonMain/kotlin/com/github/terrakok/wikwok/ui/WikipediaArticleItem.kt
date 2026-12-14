@@ -72,14 +72,43 @@ fun WikipediaArticleItem(
     val cover = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).crossfade(180).build() }
     val ambient = remember(context, article.thumbnail) { ImageRequest.Builder(context).data(article.thumbnail).size(192).build() }
     var pulse by remember(article.url) { mutableIntStateOf(0) }
-    var showHeart by remember(article.url) { mutableStateOf(false) }
+    var burst by remember(article.url) { mutableIntStateOf(0) }
+    var pending by remember(article.url) { mutableStateOf(false) }
     val currentLike by rememberUpdatedState(isLiked)
     val currentToggle by rememberUpdatedState(onLikeClick)
+    val sideScale = remember(article.url) { Animatable(1f) }
+    val burstProgress = remember(article.url) { Animatable(1f) }
+    var burstVisible by remember(article.url) { mutableStateOf(false) }
+
+    // All persistent state still comes from the liked-article store. Prevent a
+    // second gesture from toggling the same article while a write is pending.
+    val toggle: () -> Unit = {
+        if (!pending) {
+            pending = true
+            if (!currentLike) pulse++
+            currentToggle()
+        }
+    }
+    LaunchedEffect(isLiked) { pending = false }
+    LaunchedEffect(pending) {
+        if (pending) { delay(550); pending = false }
+    }
     LaunchedEffect(pulse) {
         if (pulse > 0) {
-            showHeart = true
-            delay(450)
-            showHeart = false
+            sideScale.animateTo(1f, keyframes {
+                durationMillis = 340
+                .91f at 65
+                1.16f at 155
+                1f at 340
+            })
+        }
+    }
+    LaunchedEffect(burst) {
+        if (burst > 0) {
+            burstProgress.snapTo(0f)
+            burstVisible = true
+            burstProgress.animateTo(1f, tween(590, easing = LinearEasing))
+            burstVisible = false
         }
     }
 
@@ -91,8 +120,8 @@ fun WikipediaArticleItem(
         val artworkHeight = (maxHeight * if (compact) .43f else .49f).coerceAtLeast(150.dp)
         Box(Modifier.fillMaxSize().hazeSource(state).pointerInput(article.url) {
             detectTapGestures(onDoubleTap = {
-                if (!currentLike) currentToggle()
-                pulse++
+                if (!currentLike) toggle() else pulse++
+                burst++
             })
         }) {
             if (immersive) {
@@ -160,19 +189,49 @@ fun WikipediaArticleItem(
             Column(Modifier.padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(13.dp)) {
                 val heartTint by animateColorAsState(if (isLiked) LikePink else Color.White, FrostMotion.fade())
-                FrostPress(onLikeClick, Modifier.size(48.dp), description = stringResource(Res.string.like), glass = false, shape = CircleShape) {
+                FrostPress(toggle, Modifier.size(48.dp), description = stringResource(Res.string.like), glass = false, shape = CircleShape) {
                     Icon(vectorResource(if (isLiked) Res.drawable.ic_favorite_fill else Res.drawable.ic_favorite),
-                        null, tint = heartTint, modifier = Modifier.size(32.dp))
+                        null, tint = heartTint, modifier = Modifier.size(30.dp).graphicsLayer {
+                            scaleX = sideScale.value; scaleY = sideScale.value
+                        })
                 }
                 FrostPress({ share.share(article.url) }, Modifier.size(48.dp), description = stringResource(Res.string.share), glass = false, shape = CircleShape) {
                     Icon(vectorResource(Res.drawable.ic_share), null, tint = Color.White, modifier = Modifier.size(29.dp))
                 }
             }
         }
-        AnimatedVisibility(showHeart, modifier = Modifier.align(Alignment.Center),
-            enter = fadeIn(tween(100)) + scaleIn(spring(dampingRatio = .76f, stiffness = 480f), initialScale = .72f),
-            exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = .96f)) {
-            Icon(vectorResource(Res.drawable.ic_favorite_fill), null, tint = LikePink, modifier = Modifier.size(90.dp))
+        if (burstVisible) {
+            Box(Modifier.align(Alignment.Center).size(132.dp)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val t = burstProgress.value
+                    val particleProgress = ((t - .14f) / .65f).coerceIn(0f, 1f)
+                    val opacity = (1f - particleProgress) * (t / .18f).coerceIn(0f, 1f) * .64f
+                    repeat(4) { index ->
+                        val angle = (index * 90f + 45f) * kotlin.math.PI / 180.0
+                        val radius = (23.dp.toPx() + 29.dp.toPx() * particleProgress)
+                        drawCircle(
+                            color = if (index % 2 == 0) LikePink else Color(0xFFFFB0BF),
+                            radius = 2.4.dp.toPx() * (1f - .6f * particleProgress),
+                            center = center + Offset(
+                                (kotlin.math.cos(angle) * radius).toFloat(),
+                                (kotlin.math.sin(angle) * radius).toFloat()
+                            ),
+                            alpha = opacity
+                        )
+                    }
+                }
+                Icon(vectorResource(Res.drawable.ic_favorite_fill), null, tint = LikePink,
+                    modifier = Modifier.align(Alignment.Center).size(82.dp).graphicsLayer {
+                        val t = burstProgress.value
+                        val s = when {
+                            t < .23f -> .66f + .46f * FrostMotion.easing.transform(t / .23f)
+                            t < .48f -> 1.12f - .12f * FrostMotion.easing.transform((t - .23f) / .25f)
+                            else -> 1f - .10f * ((t - .48f) / .52f)
+                        }
+                        scaleX = s; scaleY = s
+                        alpha = minOf((t / .12f).coerceIn(0f, 1f), ((1f - t) / .28f).coerceIn(0f, 1f))
+                    })
+            }
         }
     }
 }

@@ -30,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlin.time.TimeSource
 import androidx.compose.foundation.lazy.itemsIndexed
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
@@ -76,12 +77,15 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
         loading = true
         failed = false
         try {
-            // Let the first modal frame render before starting work. Parse large texts off the UI thread.
-            if (attempt == 0) delay(100)
+            val started = TimeSource.Monotonic.markNow()
+            // The request runs during the transition. Only publication of the
+            // parsed result is deferred, not the request itself.
             val result = wikipediaService.getFullArticle(article)
             val parsed = withContext(Dispatchers.Default) { articleBlocks(result) }
-            // Avoid swapping out the preview during the opening transition.
-            if (attempt == 0) delay(250)
+            if (attempt == 0) {
+                val remaining = FrostMotion.ReaderOpenMillis.toLong() + 40L - started.elapsedNow().inWholeMilliseconds
+                if (remaining > 0) delay(remaining)
+            }
             fullBlocks = parsed
         } catch (e: CancellationException) {
             throw e
@@ -99,7 +103,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp, top = 78.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (article.thumbnail != null) {
-                item {
+                item(key = "cover") {
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF171A20))) {
                         AsyncImage(model = article.thumbnail, contentDescription = article.title,
                             imageLoader = LocalImageLoader.current, contentScale = ContentScale.Fit,
@@ -107,7 +111,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     }
                 }
             }
-            item {
+            item(key = "title") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Wikipedia · " + article.language.code.uppercase(), color = Color.White.copy(alpha = .66f), fontSize = 13.sp)
                     Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,

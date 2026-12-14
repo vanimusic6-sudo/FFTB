@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.github.terrakok.wikwok.data.Language
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import wikwok.composeapp.generated.resources.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,9 +60,12 @@ fun LanguageSelectorBottomSheet(
                     textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White),
                     modifier = Modifier.fillMaxWidth().frost(RoundedCornerShape(19.dp), strong = true),
                     decorationBox = { inner ->
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp)) {
-                            if (query.isEmpty()) Text(stringResource(Res.string.search_languages), color = Color.White.copy(alpha = .50f), fontSize = 16.sp)
-                            inner()
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(vectorResource(Res.drawable.ic_search), null, tint = Color.White.copy(alpha = .5f), modifier = Modifier.size(19.dp))
+                            Box(Modifier.weight(1f)) {
+                                if (query.isEmpty()) Text(stringResource(Res.string.search_languages), color = Color.White.copy(alpha = .50f), fontSize = 16.sp)
+                                inner()
+                            }
                         }
                     })
                 Spacer(Modifier.height(12.dp))
@@ -82,7 +86,7 @@ fun LanguageSelectorBottomSheet(
                                 Text(if (language.code == "ru") "Русский" else language.name,
                                     color = Color.White, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                     modifier = Modifier.weight(1f))
-                                if (selected) Text("✓", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                if (selected) Icon(vectorResource(Res.drawable.ic_check), null, tint = Color.White, modifier = Modifier.size(21.dp))
                             }
                         }
                     }

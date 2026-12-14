@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.terrakok.wikwok.data.popularLanguages
@@ -181,7 +182,10 @@ fun WikipediaScreen(
                 .padding(top = 8.dp, end = 16.dp),
             onClick = { isBottomSheetVisible = true }
         ) {
-            Text(selectedLanguage.code.uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Icon(vectorResource(Res.drawable.ic_language), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text(selectedLanguage.code.uppercase(), color = Color.White, fontWeight = FontWeight.Medium, fontSize = 10.sp)
+            }
         }
     }
 }
