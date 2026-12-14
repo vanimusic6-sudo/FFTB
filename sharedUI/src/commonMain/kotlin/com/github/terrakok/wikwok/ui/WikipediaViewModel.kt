@@ -26,7 +26,7 @@ class WikipediaViewModel(
     val selectedLanguage = _selectedLanguage.asStateFlow()
     private var request: Job? = null
     private var generation = 0
-    private var turn = 0
+    private var turn = settings.getInt("fftb_catalog_turn", 0).coerceIn(0, 1000000)
     private var visible: WikipediaArticle? = null
     private var visibleSince = TimeSource.Monotonic.markNow()
     private var dwellCredited = false
@@ -66,6 +66,8 @@ class WikipediaViewModel(
             try {
                 val known = _uiState.value.articles.map { it.identity }.toSet() + engine.seenKeys()
                 val batchTurn = turn++
+                if (turn >= 1000000) turn = 0
+                settings.putInt("fftb_catalog_turn", turn)
                 val recent = _uiState.value.articles.takeLast(9)
                 val seed = if (_uiState.value.articles.size - currentIndex >= 3) engine.seed(language, likedList.value, batchTurn) else null
                 suspend fun safe(block: suspend () -> List<WikipediaArticle>): List<WikipediaArticle> =

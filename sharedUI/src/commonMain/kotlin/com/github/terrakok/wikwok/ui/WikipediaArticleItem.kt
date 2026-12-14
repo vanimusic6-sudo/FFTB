@@ -187,6 +187,7 @@ fun WikipediaArticleItem(
                     Text(if (article.source.isWiki) "W" else if (article.source.name == "NASA") "N" else "A", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(shadow = CaptionShadow))
                     Text(article.source.labelFor(article.language), color = Color.White.copy(alpha = .84f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                         style = LocalTextStyle.current.copy(shadow = CaptionShadow))
                     Text("·  " + article.language.code.uppercase(), color = Color.White.copy(alpha = .65f), fontSize = 11.sp)
                 }

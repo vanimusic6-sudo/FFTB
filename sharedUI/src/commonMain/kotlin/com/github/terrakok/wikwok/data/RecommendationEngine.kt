@@ -55,7 +55,7 @@ internal class RecommendationEngine(private val settings: Settings) {
     fun seenKeys() = profile.seen.toSet()
     fun seed(language: Language, likes: List<WikipediaArticle>, turn: Int): Pair<WikipediaArticle, String?>? {
         val pool = (likes.asReversed() + profile.seeds).filter { it.language.code == language.code && it.source.isWiki }.distinctBy { it.identity }.take(24)
-        val supported = pool.filter { a -> pool.any { b -> b.identity != a.identity && relatedTopics(a, b) } }
+        val supported = supportedSeeds(pool)
         if (supported.isEmpty()) return null
         return supported[turn % supported.size] to null
     }
@@ -109,6 +109,9 @@ internal fun relatedTopics(a: WikipediaArticle, b: WikipediaArticle): Boolean {
     val topic = topicOf(a)
     return topic != "other" && topic == topicOf(b)
 }
+internal fun supportedSeeds(pool: List<WikipediaArticle>): List<WikipediaArticle> =
+    pool.distinctBy { it.identity }.filter { a -> pool.any { b -> b.identity != a.identity && relatedTopics(a, b) } }
+
 internal fun diverseBatch(ranked: List<WikipediaArticle>, related: List<WikipediaArticle>, recent: List<WikipediaArticle>, limit: Int = 12): List<WikipediaArticle> {
     val personalIds = related.map { it.identity }.toSet()
     val pool = (ranked + related.take(2)).distinctBy { it.identity }.toMutableList()
@@ -124,7 +127,9 @@ internal fun diverseBatch(ranked: List<WikipediaArticle>, related: List<Wikipedi
         if (valid.isEmpty()) break
         val lastSource = history.lastOrNull()?.source
         val repeatedSource = history.takeLast(2).size == 2 && history.takeLast(2).all { it.source == lastSource }
-        val candidates = if (repeatedSource) valid.filter { it.source != lastSource }.ifEmpty { valid } else valid
+        val allowed = if (repeatedSource) valid.filter { it.source != lastSource }.ifEmpty { valid } else valid
+        val sourceCounts = (recent.takeLast(6) + out).groupingBy { it.source }.eachCount()
+        val candidates = allowed.sortedBy { sourceCounts[it.source] ?: 0 }
         val wantPersonal = out.size % 5 == 3 && personalized < 2
         val next = if (wantPersonal) candidates.firstOrNull { it.identity in personalIds } ?: candidates.first()
             else candidates.firstOrNull { it.identity !in personalIds } ?: candidates.first()
