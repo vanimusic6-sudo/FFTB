@@ -117,7 +117,7 @@ class WikipediaViewModel(
                     // even if the main request is slow. Related candidates are only used
                     // after gathering exploration, preserving their per-batch quota.
                     val others = sourcesFor(language).filter { it != EducationSource.WIKIPEDIA }
-                    val external = others.filter { !it.isWiki }.shuffled(Random(discoverySeed xor batchTurn)).take(3)
+                    val external = rotatingExternalSources(language, batchTurn, discoverySeed)
                     val wiki = others.filter { it.isWiki }.shuffled(Random(discoverySeed xor batchTurn)).take(1)
                     val chosen = external + wiki
                     val requestCount = 4 + chosen.size

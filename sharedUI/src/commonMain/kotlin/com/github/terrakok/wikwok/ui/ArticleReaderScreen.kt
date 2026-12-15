@@ -145,8 +145,8 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(textDirection = rtl))
                     if (article.source.isRss) {
-                        Text("Анонс от редакции", color = Color.White.copy(alpha = .66f), fontSize = 14.sp)
-                        FrostButton("Читать полную статью", { uri.openUri(article.url) }, Modifier.fillMaxWidth())
+                        Text(if (article.language.code == "ru") "Анонс от редакции" else "Publisher preview", color = Color.White.copy(alpha = .66f), fontSize = 14.sp)
+                        FrostButton(if (article.language.code == "ru") "Читать полную статью" else "Read full article", { uri.openUri(article.url) }, Modifier.fillMaxWidth())
                     } else Row(Modifier.fillMaxWidth().frost(RoundedCornerShape(20.dp), strong = true).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FrostPress({ if (original) { original = false; scope.launch { listState.scrollToItem(0) } } }, Modifier.weight(1f).height(42.dp), selected = !original, glass = !original) {
                             Text(stringResource(Res.string.digest), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)

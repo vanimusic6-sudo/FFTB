@@ -113,7 +113,9 @@ private val topicTerms = mapOf(
 internal fun topicOf(a: WikipediaArticle): String {
     if (a.source == EducationSource.NASA) return "space"
     if (a.source == EducationSource.ARTIC) return "art"
-    if (a.source == EducationSource.WIKIVOYAGE) return "geography"
+    if (a.source == EducationSource.WIKIVOYAGE || a.source == EducationSource.ATLAS_OBSCURA) return "geography"
+    if (a.source == EducationSource.ARZAMAS) return "history"
+    if (a.source == EducationSource.AEON) return "society"
     val text = (a.categories.joinToString(" ") + " " + a.title + " " + a.extract.take(500)).lowercase()
     return topicTerms.entries.map { (topic, terms) -> topic to terms.count { text.contains(it) } }
         .maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first ?: "other"

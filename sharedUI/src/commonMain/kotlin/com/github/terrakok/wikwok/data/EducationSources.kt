@@ -10,16 +10,28 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 @Serializable
-enum class EducationSource(val label: String, val wikiDomain: String? = null) {
+enum class EducationSource(val label: String, val wikiDomain: String? = null,
+    val feedLanguage: String? = null, val feedHost: String? = null, val feedUrl: String? = null, val topicHint: String = "") {
     WIKIPEDIA("Wikipedia", "wikipedia"),
     WIKIBOOKS("Wikibooks", "wikibooks"),
     WIKIVOYAGE("Wikivoyage", "wikivoyage"),
     NASA("NASA"),
     ARTIC("Art Institute of Chicago"),
-    NPLUS1("N + 1"),
-    ELEMENTY("Элементы"),
-    HABR_POPSCI("Хабр · Научпоп");
-    val isRss: Boolean get() = this in setOf(NPLUS1, ELEMENTY, HABR_POPSCI)
+    NPLUS1("N + 1", feedLanguage = "ru", feedHost = "nplus1.ru", feedUrl = "https://nplus1.ru/rss", topicHint = "наука"),
+    ELEMENTY("Элементы", feedLanguage = "ru", feedHost = "elementy.ru", feedUrl = "https://elementy.ru/rss/news", topicHint = "наука"),
+    HABR_POPSCI("Хабр · Научпоп", feedLanguage = "ru", feedHost = "habr.com", feedUrl = "https://habr.com/ru/rss/flows/popsci/articles/?fl=ru", topicHint = "технологии"),
+    POSTNAUKA("ПостНаука", feedLanguage = "ru", feedHost = "postnauka.ru", feedUrl = "https://postnauka.ru/feed", topicHint = "наука"),
+    ARZAMAS("Arzamas", feedLanguage = "ru", feedHost = "arzamas.academy", feedUrl = "https://arzamas.academy/feed_v1/mag.rss", topicHint = "история культура"),
+    TECHINSIDER("TechInsider", feedLanguage = "ru", feedHost = "techinsider.ru", feedUrl = "https://www.techinsider.ru/out/public-feed-all-news.xml", topicHint = "инженерные технологии"),
+    NAKED_SCIENCE("Naked Science", feedLanguage = "ru", feedHost = "naked-science.ru", feedUrl = "https://naked-science.ru/editorial-choice/feed/gn", topicHint = "наука"),
+    SCIENCE_LIFE("Наука и жизнь", feedLanguage = "ru", feedHost = "nkj.ru", feedUrl = "https://www.nkj.ru/rss/iblock_rss_31.xml", topicHint = "наука"),
+    ATLAS_OBSCURA("Atlas Obscura", feedLanguage = "en", feedHost = "atlasobscura.com", feedUrl = "https://www.atlasobscura.com/feeds/latest", topicHint = "history geography"),
+    AEON("Aeon", feedLanguage = "en", feedHost = "aeon.co", feedUrl = "https://aeon.co/feed.rss", topicHint = "philosophy psychology culture"),
+    QUANTA("Quanta Magazine", feedLanguage = "en", feedHost = "quantamagazine.org", feedUrl = "https://api.quantamagazine.org/feed/", topicHint = "mathematics physics"),
+    SMITHSONIAN("Smithsonian", feedLanguage = "en", feedHost = "smithsonianmag.com", feedUrl = "https://www.smithsonianmag.com/rss/magazine/", topicHint = "history nature culture"),
+    KNOWABLE("Knowable Magazine", feedLanguage = "en", feedHost = "knowablemagazine.org", feedUrl = "https://knowablemagazine.org/rss", topicHint = "science"),
+    CONVERSATION("The Conversation", feedLanguage = "en", feedHost = "theconversation.com", feedUrl = "https://theconversation.com/global/articles.atom", topicHint = "research");
+    val isRss: Boolean get() = feedUrl != null
     val isWiki: Boolean get() = wikiDomain != null
     fun labelFor(language: Language): String = if (language.code == "ru") when (this) {
         WIKIPEDIA -> "Википедия"
@@ -32,9 +44,8 @@ internal fun EducationSource.host(language: Language): String =
     "https://${language.code}.${requireNotNull(wikiDomain)}.org"
 
 internal fun sourcesFor(language: Language): List<EducationSource> = when (language.code) {
-    "en" -> EducationSource.entries.filterNot { it.isRss }
-    "ru" -> listOf(EducationSource.WIKIPEDIA, EducationSource.WIKIBOOKS, EducationSource.WIKIVOYAGE,
-        EducationSource.NPLUS1, EducationSource.ELEMENTY, EducationSource.HABR_POPSCI)
+    "en" -> EducationSource.entries.filter { !it.isRss || it.feedLanguage == "en" }
+    "ru" -> EducationSource.entries.filter { it.isWiki || it.feedLanguage == "ru" }
     "de", "fr", "it", "es", "pt", "nl", "pl", "zh", "uk", "sv", "fa", "he" ->
         listOf(EducationSource.WIKIPEDIA, EducationSource.WIKIBOOKS, EducationSource.WIKIVOYAGE)
     else -> listOf(EducationSource.WIKIPEDIA)
@@ -51,16 +62,10 @@ internal class EducationCatalog(private val client: HttpClient) {
     suspend fun fetch(source: EducationSource, turn: Int): List<WikipediaArticle> = when (source) {
         EducationSource.NASA -> nasa(turn)
         EducationSource.ARTIC -> art(turn)
-        EducationSource.NPLUS1, EducationSource.ELEMENTY, EducationSource.HABR_POPSCI -> rss(source, turn)
-        else -> emptyList()
+        else -> if (source.isRss) rss(source, turn) else emptyList()
     }
     private suspend fun rss(source: EducationSource, turn: Int): List<WikipediaArticle> {
-        val endpoint = when (source) {
-            EducationSource.NPLUS1 -> "https://nplus1.ru/rss"
-            EducationSource.ELEMENTY -> "https://elementy.ru/rss/news"
-            EducationSource.HABR_POPSCI -> "https://habr.com/ru/rss/flows/popsci/articles/?fl=ru"
-            else -> return emptyList()
-        }
+        val endpoint = source.feedUrl ?: return emptyList()
         val response = client.get(endpoint)
         check(response.status.isSuccess())
         val raw = response.bodyAsText()
@@ -131,13 +136,8 @@ internal class EducationCatalog(private val client: HttpClient) {
  * No DTD, external entities, scripts or HTML rendering are supported. */
 internal fun parseScienceRss(xml: String, source: EducationSource): List<WikipediaArticle> {
     if (!source.isRss || xml.length > 2_000_000 || xml.contains("<!DOCTYPE", true)) return emptyList()
-    val host = when (source) {
-        EducationSource.NPLUS1 -> "nplus1.ru"
-        EducationSource.ELEMENTY -> "elementy.ru"
-        EducationSource.HABR_POPSCI -> "habr.com"
-        else -> return emptyList()
-    }
-    val ru = popularLanguages.first { it.code == "ru" }
+    val host = source.feedHost ?: return emptyList()
+    val language = popularLanguages.firstOrNull { it.code == source.feedLanguage } ?: return emptyList()
     fun field(item: String, name: String): String? =
         Regex("<$name(?:\\s[^>]*)?>([\\s\\S]*?)</$name\\s*>", RegexOption.IGNORE_CASE)
             .find(item)?.groupValues?.get(1)?.trim()?.removePrefix("<![CDATA[")?.removeSuffix("]]>")
@@ -150,13 +150,17 @@ internal fun parseScienceRss(xml: String, source: EducationSource): List<Wikiped
         val authority = url.substringAfter("https://").substringBefore('/').substringBefore('?')
         return authority == host || authority == "www.$host"
     }
-    return Regex("<item(?:\\s[^>]*)?>([\\s\\S]*?)</item\\s*>", RegexOption.IGNORE_CASE)
+    return Regex("<(item|entry)(?:\\s[^>]*)?>([\\s\\S]*?)</\\1\\s*>", RegexOption.IGNORE_CASE)
         .findAll(xml).take(80).mapNotNull { match ->
-            val item = match.groupValues[1]
-            val url = https(field(item, "link"))?.takeIf(::trustedArticle) ?: return@mapNotNull null
+            val item = match.groupValues[2]
+            val atomLink = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(item)
+                .map { it.value }.firstOrNull { attr(it, "href") != null && (attr(it, "rel") ?: "alternate") == "alternate" }
+                ?.let { attr(it, "href") }
+            val url = https(field(item, "link") ?: atomLink)?.takeIf(::trustedArticle) ?: return@mapNotNull null
             val title = field(item, "title")?.let(::clean)?.take(220)?.takeIf { it.length >= 12 } ?: return@mapNotNull null
-            val description = field(item, "description") ?: return@mapNotNull null
-            val excerpt = clean(description).take(360).substringBeforeLast(' ', missingDelimiterValue = clean(description).take(360))
+            val description = field(item, "description") ?: field(item, "summary") ?: return@mapNotNull null
+            val cleaned = clean(description)
+            val excerpt = (if (cleaned.length <= 360) cleaned else cleaned.take(357).substringBeforeLast(' ') + "…")
                 .takeIf { it.length >= 65 } ?: return@mapNotNull null
             val tags = Regex("<(?:media:thumbnail|media:content|enclosure)\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(item)
             val image = tags.mapNotNull { it.value.takeIf { tag ->
@@ -165,8 +169,17 @@ internal fun parseScienceRss(xml: String, source: EducationSource): List<Wikiped
             }?.let { tag -> https(attr(tag, "url")) } }.firstOrNull()
             val cats = Regex("<category(?:\\s[^>]*)?>([\\s\\S]*?)</category>", RegexOption.IGNORE_CASE)
                 .findAll(item).take(8).map { clean(it.groupValues[1].removePrefix("<![CDATA[").removeSuffix("]]>")) }.filter { it.isNotBlank() }.toList()
-            WikipediaArticle(url.hashCode(), title, url, excerpt, image, ru,
-                categories = cats, source = source, externalId = url,
-                fullText = excerpt, attribution = source.label + " · Анонс из RSS. Полная статья на сайте источника.", editorial = true)
+            WikipediaArticle(url.hashCode(), title, url, excerpt, image, language,
+                categories = (cats + source.topicHint).filter { it.isNotBlank() }, source = source, externalId = url,
+                fullText = excerpt, attribution = source.label + (if (language.code == "ru") " · Анонс из RSS. Полная статья на сайте источника." else " · Feed preview. Read the full article on the publisher's site."), editorial = true)
         }.distinctBy { it.identity }.toList()
+}
+
+/** Seeded deck: visit every provider before repeating the cycle. */
+internal fun rotatingExternalSources(language: Language, turn: Int, seed: Int, count: Int = 3): List<EducationSource> {
+    val providers = sourcesFor(language).filter { !it.isWiki }.shuffled(kotlin.random.Random(seed))
+    if (providers.isEmpty() || count <= 0) return emptyList()
+    val size = providers.size
+    val start = ((turn.toLong().coerceAtLeast(0) * count) % size).toInt()
+    return List(minOf(count, size)) { providers[(start + it) % size] }
 }
