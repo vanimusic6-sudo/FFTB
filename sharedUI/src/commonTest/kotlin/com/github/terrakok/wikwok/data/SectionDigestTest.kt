@@ -12,20 +12,33 @@ class SectionDigestTest {
         assertEquals("The reaction produces light.", sections[2].paragraphs.single())
     }
 
-    @Test fun keepsNumericAndQualifiedParagraphsAndCoverage() {
-        val facts = listOf(
-            "Definition of the physical phenomenon. ".repeat(15),
-            "The experiment involved 27 samples. ".repeat(14),
-            "However, the results may not apply under all conditions. ".repeat(12),
-            "A description of the observational setting. ".repeat(15),
-            "The research team recorded several distinct patterns. ".repeat(14),
-            "The structure has a complex arrangement of components. ".repeat(12)
-        ).map { it.trim() }
-        val selected = SectionDigest.summarize(facts.joinToString("\n")).single().paragraphs
-        assertTrue(facts[1] in selected)
-        assertTrue(facts[2] in selected)
-        assertTrue(selected.sumOf { it.length } >= facts.sumOf { it.length } * .65)
-        assertTrue(selected.all { it in facts })
-        assertEquals(selected, facts.filter { it in selected })
+    @Test fun removesRepeatedSentencesButRetainsDistinctFacts() {
+        val repeated = "The phenomenon produces visible light."
+        val numerical = "The experiment involved 27 samples."
+        val qualified = "However, the results may not apply under all conditions."
+        val original = "$repeated $repeated $numerical $qualified"
+        val result = SectionDigest.summarize(original).single().paragraphs.joinToString(" ")
+        assertEquals("$repeated $numerical $qualified", result)
+        assertTrue(result.length < original.length)
+    }
+
+    @Test fun shortensSingleDefinitionWithManyAliases() {
+        val source = "Полярное сияние, северное сияние (aurora borealis), южное сияние (aurora australis), аврора (aurora), устар. «па́зори», описательно, зорники, сполохи, столбы — атмосферное оптическое явление, свечение верхних слоёв атмосфер планет, возникающее вследствие взаимодействия магнитосферы планеты с заряженными частицами солнечного ветра."
+        val output = SectionDigest.summarize(source, "Полярное сияние").single().paragraphs.joinToString(" ")
+        assertTrue(output.length < source.length)
+        assertTrue(output.startsWith("Полярное сияние —"))
+        assertTrue(output.contains("магнитосферы планеты"))
+        assertTrue(output.contains("заряженными частицами солнечного ветра"))
+        assertFalse(output.contains("aurora borealis"))
+    }
+
+    @Test fun keepsParentheticalFactsAndNumbers() {
+        val source = "The temperature was 3.14 K (measured in 2020). It may not apply at higher pressures."
+        assertEquals(source, SectionDigest.summarize(source).single().paragraphs.joinToString(" "))
+    }
+
+    @Test fun noSentenceCutForUnpunctuatedData() {
+        val source = "Height 100 m"
+        assertEquals(source, SectionDigest.summarize(source).single().paragraphs.single())
     }
 }

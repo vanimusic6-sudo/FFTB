@@ -37,7 +37,6 @@ import kotlin.time.TimeSource
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.github.terrakok.wikwok.data.ArticleDigest
 import com.github.terrakok.wikwok.data.SectionDigest
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -46,7 +45,7 @@ import wikwok.composeapp.generated.resources.*
 
 private data class ReaderBlock(val text: String, val heading: Boolean = false)
 
-private fun coverageBlocks(text: String): List<ReaderBlock> = SectionDigest.summarize(text).flatMap { section ->
+private fun coverageBlocks(text: String, title: String): List<ReaderBlock> = SectionDigest.summarize(text, title).flatMap { section ->
     listOfNotNull(section.title?.let { ReaderBlock(it, true) }) +
         section.paragraphs.map { ReaderBlock(it) }
 }
@@ -85,7 +84,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
     var loading by remember(article.url) { mutableStateOf(true) }
     var failed by remember(article.url) { mutableStateOf(false) }
     val previewBlocks = remember(article.extract) { articleBlocks(article.extract) }
-    val previewDigest = remember(article.extract, article.title) { coverageBlocks(article.extract) }
+    val previewDigest = remember(article.extract, article.title) { coverageBlocks(article.extract, article.title) }
     val blocks = if (original) fullBlocks ?: previewBlocks else digestBlocks ?: previewDigest
     val share = LocalShareService.current
     val uri = LocalUriHandler.current
@@ -101,7 +100,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             // parsed result is deferred, not the request itself.
             val result = wikipediaService.getFullArticle(article)
             val parsed = withContext(Dispatchers.Default) {
-                articleBlocks(result) to coverageBlocks(result)
+                articleBlocks(result) to coverageBlocks(result, article.title)
             }
             if (attempt == 0) {
                 val remaining = FrostMotion.ReaderOpenMillis.toLong() + 40L - started.elapsedNow().inWholeMilliseconds
@@ -156,7 +155,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             }
             itemsIndexed(blocks, key = { index, _ -> "${if (original) "original" else "digest"}-$index" }) { index, block ->
                 if (!original && !block.heading) {
-                    Text(block.text, color = Color(0xFFEEEEF0), fontSize = 16.sp, lineHeight = 25.sp,
+                    Text(block.text, color = Color(0xFFEEEEF0), fontSize = 16.sp, lineHeight = 24.sp,
                         modifier = Modifier.fillMaxWidth(),
                         style = LocalTextStyle.current.copy(textDirection = rtl))
                 } else Text(block.text, color = if (block.heading) Color.White else Color(0xFFDFDFE4),

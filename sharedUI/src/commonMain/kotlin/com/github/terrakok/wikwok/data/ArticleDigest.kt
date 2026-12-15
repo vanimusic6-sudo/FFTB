@@ -6,7 +6,7 @@ package com.github.terrakok.wikwok.data
  */
 internal object ArticleDigest {
     private val abbreviations = setOf("г.", "гг.", "в.", "вв.", "им.", "рис.", "см.", "др.", "т.", "д.", "п.", "н.", "э.",
-        "e.g.", "i.e.", "etc.", "mr.", "mrs.", "ms.", "dr.", "prof.", "fig.", "vs.", "st.", "no.", "approx.")
+        "e.g.", "i.e.", "etc.", "mr.", "mrs.", "ms.", "dr.", "prof.", "fig.", "vs.", "st.", "no.", "approx.", "устар.", "описат.", "разг.", "лат.", "англ.", "греч.", "напр.", "ок.", "сокр.", "т.е.", "т.д.", "т.п.")
     private val dependentStart = Regex("^(он|она|оно|они|это|этот|эта|эти|такие|такой|таким образом|однако|поэтому|кроме того|например|также|его|её|их|it|he|she|they|this|these|those|such|however|therefore|thus|for example|in addition|also|its|their)(?:\\s|[,.:;!?]|$)", RegexOption.IGNORE_CASE)
     private val mechanism = Regex("(позволя|благодаря|вследствие|приводит|обусловлен|возникает|работает|способен|способна|используется|отличается|состоит|превраща|вызыва|связано|открыт|обнаружен|уникальн|необычн|because|enables|allows|causes|results in|due to|works|consists of|discovered|produces|unique|unusual|can reach|capable of|used to)", RegexOption.IGNORE_CASE)
     private val heading = Regex("^={2,6}\\s*(.*?)\\s*={2,6}$")
@@ -17,14 +17,17 @@ internal object ArticleDigest {
     private data class Candidate(val text: String, val order: Int, val paragraph: Int)
 
     // Do not split decimals, initials, common abbreviations or incomplete API excerpts.
-    internal fun sentences(text: String): List<String> {
+    internal fun sentences(text: String, includeTrailing: Boolean = false): List<String> {
         val cleaned = whitespace.replace(citation.replace(text, ""), " ").trim()
         val out = mutableListOf<String>()
         var start = 0
         var i = 0
+        var depth = 0
         while (i < cleaned.length) {
             val ch = cleaned[i]
-            if (ch == '.' || ch == '!' || ch == '?') {
+            if (ch == '(' || ch == '[') depth++
+            if (ch == ')' || ch == ']') depth = (depth - 1).coerceAtLeast(0)
+            if (depth == 0 && (ch == '.' || ch == '!' || ch == '?')) {
                 var end = i + 1
                 while (end < cleaned.length && cleaned[end] in "\"»”’')]}") end++
                 if (end == cleaned.length || cleaned[end].isWhitespace()) {
@@ -42,6 +45,7 @@ internal object ArticleDigest {
             }
             i++
         }
+        if (includeTrailing && start < cleaned.length) cleaned.substring(start).trim().takeIf { it.isNotEmpty() }?.let { out += it }
         return out
     }
 
@@ -80,9 +84,10 @@ internal object ArticleDigest {
     }
 
     fun preview(text: String, title: String, budget: Int = 240): String {
-        val all = candidates(text).filter { meaningful(it.text) }
+        val polished = SentencePolisher.polish(text, title, lead = true)
+        val all = candidates(polished).filter { meaningful(it.text) }
         val short = all.filter { it.text.length <= budget }
-        val first = short.firstOrNull { it.order <= 2 } ?: short.firstOrNull() ?: return sentences(text.take(4000)).firstOrNull { it.length <= budget && !dependentStart.containsMatchIn(it) }.orEmpty()
+        val first = short.firstOrNull { it.order <= 2 } ?: short.firstOrNull() ?: return sentences(polished.take(4000)).firstOrNull { it.length <= budget && !dependentStart.containsMatchIn(it) }.orEmpty()
         val next = short.drop(1).filter { it.paragraph == first.paragraph &&
             it.order == first.order + 1 && first.text.length + it.text.length + 1 <= budget }
             .maxByOrNull { score(it, title) }

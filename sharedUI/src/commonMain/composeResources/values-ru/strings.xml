@@ -36,7 +36,7 @@
     <string name="digest">Кратко</string>
     <string name="original_text">Полный текст</string>
     <string name="read_digest">Узнать больше</string>
-    <string name="digest_note">Сжатие по разделам с сохранением исходных отрывков и контекста. Некоторые детали могут быть опущены; полный текст доступен рядом.</string>
+    <string name="digest_note">Локальное упрощение: сокращены формулировки и повторы. Некоторые детали могут быть опущены; оригинал доступен рядом.</string>
     <string name="digest_unavailable">Не удалось выделить короткую выжимку. Можно прочитать полный текст.</string>
     <string name="digest_fact">Главное · %1$d</string>
 </resources>
