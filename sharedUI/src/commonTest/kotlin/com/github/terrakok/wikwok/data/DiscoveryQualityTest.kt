@@ -23,6 +23,15 @@ class DiscoveryQualityTest {
     }
     @Test fun rotatingEditorialTopicsAreNotIdentical() {
         assertNotEquals(DiscoveryTopics.titles(EnglishLanguage, 0), DiscoveryTopics.titles(EnglishLanguage, 1))
-        assertEquals(14, DiscoveryTopics.titles(EnglishLanguage, 0).distinct().size)
+        assertEquals(10, DiscoveryTopics.titles(EnglishLanguage, 0).distinct().size)
+        assertTrue(DiscoveryTopics.titles(EnglishLanguage, 0).intersect(DiscoveryTopics.titles(EnglishLanguage, 1).toSet()).isEmpty())
+    }
+    @Test fun installationsUseDifferentDecks() {
+        val a = DiscoveryTopics.titles(EnglishLanguage, 0, 17)
+        val b = DiscoveryTopics.titles(EnglishLanguage, 0, 91)
+        assertNotEquals(a, b)
+        assertEquals(a, DiscoveryTopics.titles(EnglishLanguage, 0, 17))
+        assertNotEquals((0..7).map { DiscoveryTopics.theme(EnglishLanguage, it, 17) },
+            (0..7).map { DiscoveryTopics.theme(EnglishLanguage, it, 91) })
     }
 }

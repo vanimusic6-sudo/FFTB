@@ -24,6 +24,7 @@ internal object SectionDigest {
         val sections = mutableListOf<DigestSection>()
         var title: String? = null
         var skip = false
+        var skippedDepth = 0
         val paragraphs = mutableListOf<String>()
         fun flush() {
             if (!skip && paragraphs.isNotEmpty()) sections += DigestSection(title, paragraphs.toList())
@@ -37,7 +38,10 @@ internal object SectionDigest {
             if (h != null) {
                 flush()
                 title = h
-                skip = appendix.matches(h)
+                val depth = line.takeWhile { it == '=' }.length
+                if (skippedDepth > 0 && depth <= skippedDepth) skippedDepth = 0
+                if (appendix.matches(h) && skippedDepth == 0) skippedDepth = depth
+                skip = skippedDepth > 0
             } else if (!skip && line.isNotBlank()) {
                 val cleaned = whitespace.replace(citation.replace(line, ""), " ").trim()
                 if (cleaned.isNotBlank()) paragraphs += cleaned
@@ -51,9 +55,6 @@ internal object SectionDigest {
         text.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("")
             .split(' ').filter { it.length >= 4 && it !in generic }.toSet()
 
-    private fun duplicates(a: Set<String>, b: Set<String>): Boolean =
-        a.size >= 10 && b.size >= 10 && a.intersect(b).size.toFloat() / (a + b).size >= .86f
-
     private fun reduce(section: DigestSection): DigestSection {
         val ps = section.paragraphs
         val total = ps.sumOf { it.length }
@@ -64,7 +65,7 @@ internal object SectionDigest {
         // Keep important explanatory and quantitative material, not just the
         // longest paragraph. Ignore only almost identical text.
         fun add(i: Int) {
-            if (i in selected || selected.any { duplicates(words[i], words[it]) && ps[i] == ps[it] }) return
+            if (i in selected || selected.any { ps[i] == ps[it] }) return
             selected += i
             chars += ps[i].length
         }
@@ -81,8 +82,9 @@ internal object SectionDigest {
         // Each substantial section retains at least 65% of its text, with
         // coverage spread through the section rather than concentrated at the start.
         val target = ceil(total * .65).toInt()
+        val retainedWords = selected.flatMap { words[it] }.toSet()
         val remaining = ps.indices.filterNot { it in selected }.sortedByDescending { i ->
-            val novelty = words[i].count { word -> selected.none { word in words[it] } }
+            val novelty = words[i].count { word -> word !in retainedWords }
             novelty.toDouble() / words[i].size.coerceAtLeast(1) +
                 (if (i == ps.lastIndex) .25 else 0.0)
         }
