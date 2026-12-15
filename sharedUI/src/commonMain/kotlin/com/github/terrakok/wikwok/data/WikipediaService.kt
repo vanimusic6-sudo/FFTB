@@ -54,6 +54,15 @@ class WikipediaService {
         install(HttpTimeout) { requestTimeoutMillis = 9000; connectTimeoutMillis = 5000; socketTimeoutMillis = 7000 }
         defaultRequest { header("Api-User-Agent", "FFTB/0.9.1 (https://github.com/vanimusic6-sudo/FFTB)") }
     }
+    // Separate, anonymous reader client. Never forward cookies or follow arbitrary redirects.
+    private val readerClient = HttpClient {
+        followRedirects = false
+        install(HttpTimeout) { requestTimeoutMillis = 12000; connectTimeoutMillis = 5000; socketTimeoutMillis = 8000 }
+        defaultRequest {
+            header("User-Agent", "FFTB Reader/1.0 (+https://github.com/vanimusic6-sudo/FFTB)")
+            header("Accept", "text/html, application/xhtml+xml")
+        }
+    }
     private val educationCatalog = EducationCatalog(client)
     private val cacheLock = Mutex()
     private val fullCache = linkedMapOf<String, String>()
@@ -123,6 +132,11 @@ class WikipediaService {
     }
 
     suspend fun getFullArticle(article: WikipediaArticle): String {
+        if (article.source.isRss) {
+            // Fetch only when the user opens an article. Keep editorial text in memory,
+            // not in the feed cache or a persistent copy of the publisher's site.
+            return loadPublisherArticle(article)
+        }
         if (!article.source.isWiki) return article.fullText ?: article.extract
         cacheLock.withLock { fullCache[article.url] }?.let { return it }
         val root = query(article.language, mapOf("action" to "query", "prop" to "extracts", "pageids" to article.id,
@@ -134,6 +148,31 @@ class WikipediaService {
             while (fullCache.size > 20) fullCache.remove(fullCache.keys.first())
         }
         return result
+    }
+
+    private suspend fun loadPublisherArticle(article: WikipediaArticle): String {
+        var url = article.url
+        repeat(4) {
+            require(isPublisherReaderUrl(url, article.source)) { "Untrusted article URL" }
+            val response = readerClient.get(url)
+            if (response.status.value in setOf(301, 302, 303, 307, 308)) {
+                val location = response.headers[HttpHeaders.Location] ?: error("Redirect without location")
+                val next = if (location.startsWith("/") && !location.startsWith("//"))
+                    "https://" + Url(url).host + location else location
+                require(isPublisherReaderUrl(next, article.source)) { "Untrusted redirect" }
+                url = next
+            } else {
+                check(response.status.isSuccess()) { "Publisher HTTP " + response.status.value }
+                val contentType = response.headers[HttpHeaders.ContentType].orEmpty().lowercase()
+                check(contentType.startsWith("text/html") || contentType.startsWith("application/xhtml+xml")) { "Not an HTML article" }
+                check((response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: 0L) <= 3_000_000L) { "Article too large" }
+                val html = response.bodyAsText()
+                return withContext(Dispatchers.Default) {
+                    extractPublisherText(html, article.title) ?: error("Publisher text unavailable")
+                }
+            }
+        }
+        error("Too many redirects")
     }
 
     suspend fun getRandomArticles(count: Int, language: Language, source: EducationSource = EducationSource.WIKIPEDIA, turn: Int = 0): List<WikipediaArticle> =

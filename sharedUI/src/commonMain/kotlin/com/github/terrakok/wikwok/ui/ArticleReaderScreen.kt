@@ -78,7 +78,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
     var attempt by remember(article.url) { mutableIntStateOf(0) }
     var fullBlocks by remember(article.url) { mutableStateOf<List<ReaderBlock>?>(null) }
     var digestBlocks by remember(article.url) { mutableStateOf<List<ReaderBlock>?>(null) }
-    var original by rememberSaveable(article.url) { mutableStateOf(false) }
+    var original by rememberSaveable(article.url) { mutableStateOf(article.source.isRss) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var loading by remember(article.url) { mutableStateOf(true) }
@@ -92,12 +92,6 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
 
     LaunchedEffect(article.url) { discoveryHistory.record(article, true) }
     LaunchedEffect(article.url, attempt) {
-        if (article.source.isRss) {
-            fullBlocks = previewBlocks
-            digestBlocks = previewBlocks
-            loading = false
-            return@LaunchedEffect
-        }
         loading = true
         failed = false
         try {
@@ -106,7 +100,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
             // parsed result is deferred, not the request itself.
             val result = wikipediaService.getFullArticle(article)
             val parsed = withContext(Dispatchers.Default) {
-                articleBlocks(result) to coverageBlocks(result, article.title)
+                articleBlocks(result) to if (article.source.isRss) articleBlocks(result) else coverageBlocks(result, article.title)
             }
             if (attempt == 0) {
                 val remaining = FrostMotion.ReaderOpenMillis.toLong() + 40L - started.elapsedNow().inWholeMilliseconds
@@ -145,8 +139,12 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(textDirection = rtl))
                     if (article.source.isRss) {
-                        Text(if (article.language.code == "ru") "Анонс от редакции" else "Publisher preview", color = Color.White.copy(alpha = .66f), fontSize = 14.sp)
-                        FrostButton(if (article.language.code == "ru") "Читать полную статью" else "Read full article", { uri.openUri(article.url) }, Modifier.fillMaxWidth())
+                        val status = when {
+                            loading -> if (article.language.code == "ru") "Загружаем текст статьи…" else "Loading article…"
+                            fullBlocks != null -> if (article.language.code == "ru") "Текст издания · режим чтения" else "Publisher text · reading mode"
+                            else -> if (article.language.code == "ru") "Анонс: текст недоступен" else "Preview: article text unavailable"
+                        }
+                        Text(status, color = Color.White.copy(alpha = .66f), fontSize = 14.sp)
                     } else Row(Modifier.fillMaxWidth().frost(RoundedCornerShape(20.dp), strong = true).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FrostPress({ if (original) { original = false; scope.launch { listState.scrollToItem(0) } } }, Modifier.weight(1f).height(42.dp), selected = !original, glass = !original) {
                             Text(stringResource(Res.string.digest), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -184,11 +182,16 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                 if (failed) {
                     Text(stringResource(Res.string.reader_error), color = Color.White.copy(alpha = .8f))
                     FrostButton(stringResource(Res.string.retry), { attempt++ })
+                    if (article.source.isRss) {
+                        Spacer(Modifier.height(8.dp))
+                        FrostButton(if (article.language.code == "ru") "Открыть оригинал на сайте" else "Open publisher page", { uri.openUri(article.url) }, Modifier.fillMaxWidth())
+                    }
                     Spacer(Modifier.height(12.dp))
                 }
                 HorizontalDivider(color = Color.White.copy(alpha = .10f))
                 Spacer(Modifier.height(12.dp))
-                Text(article.attribution ?: article.source.labelFor(article.language) + " · CC BY-SA", color = Color.White.copy(alpha = .64f), fontSize = 12.sp, lineHeight = 17.sp,
+                Text(if (article.source.isRss) article.source.labelFor(article.language) + (if (article.language.code == "ru") " · Оригинал публикации" else " · Original publication")
+                    else article.attribution ?: article.source.labelFor(article.language) + " · CC BY-SA", color = Color.White.copy(alpha = .64f), fontSize = 12.sp, lineHeight = 17.sp,
                     modifier = Modifier.clickable { uri.openUri(article.url) })
                 Spacer(Modifier.height(10.dp))
 
