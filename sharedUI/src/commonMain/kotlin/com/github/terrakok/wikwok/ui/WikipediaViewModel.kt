@@ -116,18 +116,21 @@ class WikipediaViewModel(
                     // Independent providers: the first useful results arrive immediately,
                     // even if the main request is slow. Related candidates are only used
                     // after gathering exploration, preserving their per-batch quota.
-                    val results = Channel<Pair<Int, List<WikipediaArticle>>>(5)
                     val others = sourcesFor(language).filter { it != EducationSource.WIKIPEDIA }
-                    val chosen = others.shuffled(Random(discoverySeed xor batchTurn)).firstOrNull()
+                    val external = others.filter { !it.isWiki }.shuffled(Random(discoverySeed xor batchTurn)).take(3)
+                    val wiki = others.filter { it.isWiki }.shuffled(Random(discoverySeed xor batchTurn)).take(1)
+                    val chosen = external + wiki
+                    val requestCount = 4 + chosen.size
+                    val results = Channel<Pair<Int, List<WikipediaArticle>>>(requestCount)
                     val seed = engine.seed(language, likedList.value, batchTurn)
                     launch { results.send(0 to safe { wikipediaService.getEditorialArticles(language, batchTurn, discoverySeed) }) }
                     launch { results.send(1 to safe { wikipediaService.getTopicArticles(language, batchTurn, discoverySeed) }) }
-                    launch { results.send(2 to if (chosen != null) safe { wikipediaService.getRandomArticles(12, language, chosen, batchTurn) } else emptyList()) }
+                    chosen.forEach { source -> launch { results.send(2 to safe { wikipediaService.getRandomArticles(16, language, source, batchTurn) }) } }
                     launch { results.send(3 to if (seed != null) safe { wikipediaService.getRelatedArticles(seed.first, seed.second) } else emptyList()) }
                     launch { results.send(4 to safe { wikipediaService.getTopicArticles(language, batchTurn + 17, discoverySeed) }) }
                     val discovery = mutableListOf<WikipediaArticle>()
                     var related = emptyList<WikipediaArticle>()
-                    repeat(5) {
+                    repeat(requestCount) {
                         val (kind, items) = results.receive()
                         if (kind == 3) related = items
                         else {
@@ -137,6 +140,8 @@ class WikipediaViewModel(
                         }
                     }
                     results.close()
+                    val externalCandidates = discovery.filter { !it.source.isWiki }
+                    if (externalCandidates.isNotEmpty()) publish(externalCandidates, limit = 5)
                     publish(discovery, related, limit = (14 - added).coerceAtLeast(2))
                     // Expand from a rotating, quality-approved seed instead of exhausting a static list.
                     if (added < 9) {

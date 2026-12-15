@@ -116,6 +116,7 @@ private fun explanationHits(a: WikipediaArticle) = explanationSignal.findAll(a.e
 
 /** Quality is separate from user preference. Search deliberately bypasses this gate. */
 internal fun discoveryEligible(a: WikipediaArticle, curated: Boolean = false): Boolean {
+    if (a.source.isRss) return a.title.length >= 12 && a.extract.length >= 65 && !lowValueTitle.containsMatchIn(a.title)
     if (a.thumbnail.isNullOrBlank() || a.title.length < 2 || a.extract.length < 150) return false
     if (lowValueTitle.containsMatchIn(a.title)) return false
     if (a.source == EducationSource.WIKIPEDIA && !curated) {

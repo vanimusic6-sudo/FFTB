@@ -84,7 +84,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
     var loading by remember(article.url) { mutableStateOf(true) }
     var failed by remember(article.url) { mutableStateOf(false) }
     val previewBlocks = remember(article.extract) { articleBlocks(article.extract) }
-    val previewDigest = remember(article.extract, article.title) { coverageBlocks(article.extract, article.title) }
+    val previewDigest = remember(article.extract, article.title, article.source) { if (article.source.isRss) articleBlocks(article.extract) else coverageBlocks(article.extract, article.title) }
     val blocks = if (original) fullBlocks ?: previewBlocks else digestBlocks ?: previewDigest
     val share = LocalShareService.current
     val uri = LocalUriHandler.current
@@ -92,6 +92,12 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
 
     LaunchedEffect(article.url) { discoveryHistory.record(article, true) }
     LaunchedEffect(article.url, attempt) {
+        if (article.source.isRss) {
+            fullBlocks = previewBlocks
+            digestBlocks = previewBlocks
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         failed = false
         try {
@@ -138,7 +144,10 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                     Text(article.source.labelFor(article.language) + " · " + article.language.code.uppercase(), color = Color.White.copy(alpha = .66f), fontSize = 13.sp)
                     Text(article.title, color = Color.White, fontSize = 31.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(textDirection = rtl))
-                    Row(Modifier.fillMaxWidth().frost(RoundedCornerShape(20.dp), strong = true).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (article.source.isRss) {
+                        Text("Анонс от редакции", color = Color.White.copy(alpha = .66f), fontSize = 14.sp)
+                        FrostButton("Читать полную статью", { uri.openUri(article.url) }, Modifier.fillMaxWidth())
+                    } else Row(Modifier.fillMaxWidth().frost(RoundedCornerShape(20.dp), strong = true).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         FrostPress({ if (original) { original = false; scope.launch { listState.scrollToItem(0) } } }, Modifier.weight(1f).height(42.dp), selected = !original, glass = !original) {
                             Text(stringResource(Res.string.digest), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
@@ -146,7 +155,7 @@ internal fun ArticleReaderScreen(article: WikipediaArticle, onBack: () -> Unit) 
                             Text(stringResource(Res.string.original_text), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
-                    if (!original && blocks.isNotEmpty()) Text(stringResource(Res.string.digest_note), color = Color.White.copy(alpha = .55f), fontSize = 12.sp, lineHeight = 17.sp)
+                    if (!article.source.isRss && !original && blocks.isNotEmpty()) Text(stringResource(Res.string.digest_note), color = Color.White.copy(alpha = .55f), fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
             if (!original && blocks.isEmpty() && !loading) item(key = "digest-unavailable") {

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.asPainter
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.shadow
 import coil3.compose.LocalPlatformContext
 import com.github.terrakok.wikwok.LocalImageLoader
 import com.github.terrakok.wikwok.LocalShareService
@@ -67,14 +68,14 @@ fun WikipediaArticleItem(
     val context = LocalPlatformContext.current
     val loader = LocalImageLoader.current
     val share = LocalShareService.current
-    val digest = remember(article.title, article.extract) { ArticleDigest.preview(article.extract, article.title) }
+    val digest = remember(article.title, article.extract, article.source) { if (article.source.isRss) article.extract else ArticleDigest.preview(article.extract, article.title) }
     var artwork by remember(article.url) { mutableStateOf<FeedArtwork?>(null) }
     var imageFailed by remember(article.url) { mutableStateOf(false) }
     var imageAttempt by remember(article.url) { mutableIntStateOf(0) }
     LaunchedEffect(article.url, imageAttempt) {
         imageFailed = false
-        artwork = feedArtworkRepository.load(context, loader, article)
-        imageFailed = artwork == null
+        artwork = if (article.thumbnail != null || article.source.isWiki) feedArtworkRepository.load(context, loader, article) else null
+        imageFailed = artwork == null && (article.thumbnail != null || article.source.isWiki)
     }
     val arrival = animateFloatAsState(if (artwork != null) 1f else 0f,
         tween(420, easing = FrostMotion.easing), label = "artwork-and-tone")
@@ -128,55 +129,96 @@ fun WikipediaArticleItem(
                 article.thumbnailWidth!!.toFloat() / article.thumbnailHeight!! else 1f
         val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
         val topSpace = topInset + 56.dp
-        val artworkArea = (maxHeight * if (compact) .44f else .53f).coerceAtLeast(120.dp)
-        val imageHeight = (maxWidth / naturalAspect.coerceAtLeast(.05f)).coerceIn(100.dp, artworkArea)
+        val artworkArea = (maxHeight * if (compact) .34f else .43f).coerceAtLeast(90.dp)
+        val availableWidth = (maxWidth - 38.dp).coerceAtLeast(80.dp)
+        val frameAspect = naturalAspect.coerceIn(.65f, 2.4f)
+        val frameWidth = minOf(availableWidth, artworkArea * frameAspect)
+        val imageHeight = frameWidth / frameAspect
         val imageTop = topSpace + (artworkArea - imageHeight) / 2
-        val visibleAspect = maxWidth.value / imageHeight.value.coerceAtLeast(1f)
-        val tone = remember(media, visibleAspect) { artworkTone(media, visibleAspect) }
-        val start = (imageTop.value / maxHeight.value.coerceAtLeast(1f)).coerceIn(.01f, .90f)
-        val finish = ((imageTop + imageHeight).value / maxHeight.value.coerceAtLeast(1f)).coerceIn(start + .01f, .96f)
+        val tone = remember(media, frameAspect, article.source) {
+            if (media != null) artworkTone(media, naturalAspect) else sourceArtworkTone(article.source.name)
+        }
+        val haze = remember(media, tone) { artworkHazeColors(media, tone) }
         val painter = remember(media, context) { media?.image?.asPainter(context) }
+        val shape = RoundedCornerShape(24.dp)
 
-        // One arrival progress for the actual photo and the palette derived from it.
-        // No second blurred bitmap and no offscreen full-height blur pass.
+        // The decoded cover, sampled haze and shared colour floor enter together.
+        // The background is painted once per frame without a full-screen bitmap blur.
         Box(Modifier.fillMaxSize().pointerInput(article.url) {
             detectTapGestures(onDoubleTap = {
                 if (!currentLike) toggle() else pulse++
                 burst++
             })
         }) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = arrival.value }) {
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                    0f to lerp(tone.top, FeedBlack, .58f),
-                    start to tone.top,
-                    finish to tone.bottom,
-                    (finish + (1f - finish) * .58f) to tone.floor,
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                alpha = if (media != null) arrival.value else 1f
+            }.drawWithCache {
+                val floor = tone.floor
+                val background = Brush.verticalGradient(
+                    0f to lerp(tone.top, FeedBlack, .56f),
+                    .36f to lerp(tone.bottom, FeedBlack, .37f),
+                    .72f to floor,
                     1f to FeedBlack
-                )))
-                if (painter != null) {
-                    Image(painter = painter, contentDescription = article.title, contentScale = ContentScale.Crop,
-                        modifier = Modifier.align(Alignment.TopCenter).offset(y = imageTop)
-                            .fillMaxWidth().height(imageHeight).matteSeam(tone))
+                )
+                val glows = haze.mapIndexed { i, c ->
+                    Brush.radialGradient(
+                        colors = listOf(c.copy(alpha = .64f), c.copy(alpha = .22f), c.copy(alpha = 0f)),
+                        center = Offset(size.width * (if (i % 2 == 0) .15f else .85f),
+                            size.height * (if (i < 2) .18f else .47f)),
+                        radius = maxOf(size.width * .85f, size.height * .36f).coerceAtLeast(1f)
+                    )
                 }
-            }
-            // Scrims protect text contrast without obscuring the entire photograph.
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = .36f),
-                .17f to Color.Transparent,
-                .49f to Color.Transparent,
-                .69f to Color.Black.copy(alpha = .22f),
-                .88f to Color.Black.copy(alpha = .53f),
-                1f to Color.Black.copy(alpha = .74f)
-            )))
-            if (media == null) {
-                Box(Modifier.align(Alignment.TopCenter).offset(y = imageTop).fillMaxWidth().height(imageHeight),
-                    contentAlignment = Alignment.Center) {
-                    if (imageFailed) {
-                        FrostPress({ imageAttempt++ }, glass = false) {
-                            Text(stringResource(Res.string.retry_image), color = Color.White.copy(alpha = .76f),
-                                fontSize = 14.sp, modifier = Modifier.padding(14.dp))
-                        }
-                    } else FrostLoading()
+                val veil = Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = .16f),
+                    .42f to Color.Transparent,
+                    .68f to floor.copy(alpha = .82f),
+                    .88f to FeedBlack.copy(alpha = .95f),
+                    1f to FeedBlack
+                )
+                onDrawBehind {
+                    drawRect(background)
+                    glows.forEach { drawRect(it) }
+                    drawRect(veil)
+                }
+            })
+            Box(
+                Modifier.align(Alignment.TopCenter).offset(y = imageTop)
+                    .width(frameWidth).height(imageHeight)
+                    .graphicsLayer {
+                        alpha = if (media != null) arrival.value else 1f
+                        val scale = if (media != null) .985f + .015f * arrival.value else 1f
+                        scaleX = scale; scaleY = scale
+                    }
+                    .shadow(14.dp, shape, clip = false)
+                    .clip(shape)
+                    .background(lerp(tone.bottom, FeedBlack, .45f))
+                    .border(1.dp, Color.White.copy(alpha = .18f), shape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (painter != null) {
+                    Image(painter = painter, contentDescription = article.title,
+                        contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    // Keep the photograph legible; only the perimeter melts into
+                    // the coloured frame, with the same tone on either side.
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                        0f to tone.top.copy(alpha = .18f), .12f to Color.Transparent,
+                        .78f to Color.Transparent, 1f to tone.bottom.copy(alpha = .28f)
+                    )))
+                } else if (imageFailed) {
+                    FrostPress({ imageAttempt++ }, glass = false) {
+                        Text(stringResource(Res.string.retry_image), color = Color.White.copy(alpha = .76f),
+                            fontSize = 14.sp, modifier = Modifier.padding(14.dp))
+                    }
+                } else if (article.thumbnail != null || article.source.isWiki) {
+                    FrostLoading()
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(article.source.label.take(1), color = Color.White.copy(alpha = .88f),
+                            fontSize = 64.sp, fontWeight = FontWeight.Light)
+                        Text(article.source.labelFor(article.language), color = Color.White.copy(alpha = .72f),
+                            fontSize = 14.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                    }
                 }
             }
         }
@@ -186,7 +228,7 @@ fun WikipediaArticleItem(
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (article.source.isWiki) "W" else if (article.source.name == "NASA") "N" else "A", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    Text(if (article.source.isWiki) "W" else article.source.label.take(1), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(shadow = CaptionShadow))
                     Text(article.source.labelFor(article.language), color = Color.White.copy(alpha = .84f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
@@ -264,18 +306,28 @@ fun WikipediaArticleItem(
     }
 }
 
-/** Full-bleed artwork melts into the sampled top and bottom surface. */
-private fun Modifier.matteSeam(tone: ArtworkTone): Modifier = drawWithCache {
-    val overlay = Brush.verticalGradient(
-        0f to tone.top,
-        .035f to tone.top.copy(alpha = .83f),
-        .09f to tone.top.copy(alpha = .32f),
-        .17f to Color.Transparent,
-        .64f to Color.Transparent,
-        .76f to tone.bottom.copy(alpha = .12f),
-        .88f to tone.bottom.copy(alpha = .56f),
-        .96f to tone.bottom.copy(alpha = .93f),
-        1f to tone.bottom
-    )
-    onDrawWithContent { drawContent(); drawRect(overlay) }
+/** Sample four broad zones from the same decoded image; no extra image allocation. */
+private fun artworkHazeColors(artwork: FeedArtwork?, tone: ArtworkTone): List<Color> {
+    val grid = artwork?.pixels ?: return listOf(tone.top, tone.top, tone.bottom, tone.bottom)
+    val n = ARTWORK_GRID
+    if (grid.size != n * n) return listOf(tone.top, tone.top, tone.bottom, tone.bottom)
+    return List(4) { quadrant ->
+        var r = 0f; var g = 0f; var b = 0f; var count = 0
+        for (y in (quadrant / 2 * n / 2) until (quadrant / 2 * n / 2 + n / 2))
+            for (x in (quadrant % 2 * n / 2) until (quadrant % 2 * n / 2 + n / 2)) {
+                val pixel = grid[y * n + x]
+                if ((pixel ushr 24 and 255) < 100) continue
+                r += (pixel ushr 16 and 255); g += (pixel ushr 8 and 255); b += (pixel and 255); count++
+            }
+        if (count == 0) tone.bottom else {
+            val scale = count * 255f
+            lerp(Color(r / scale, g / scale, b / scale), FeedBlack, .20f)
+        }
+    }
+}
+
+private fun sourceArtworkTone(source: String): ArtworkTone {
+    val palette = listOf(Color(0xFF416476), Color(0xFF6B516B), Color(0xFF716149), Color(0xFF386659))
+    val base = palette[(source.hashCode() and Int.MAX_VALUE) % palette.size]
+    return ArtworkTone(base, lerp(base, FeedBlack, .26f), lerp(base, FeedBlack, .78f))
 }
