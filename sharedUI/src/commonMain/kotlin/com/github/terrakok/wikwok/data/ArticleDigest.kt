@@ -1,7 +1,7 @@
 package com.github.terrakok.wikwok.data
 
 /**
- * Extractive reading mode. Every selected sentence comes from the source.
+ * Short feed preview and legacy compact extract. Expanded reading uses SectionDigest. Every selected sentence comes from the source.
  * No generated facts or numeric edits. Selected passages are not a substitute for context.
  */
 internal object ArticleDigest {

@@ -14,8 +14,8 @@ android {
         targetSdk = 36
 
         applicationId = "com.fftb.app"
-        versionCode = 14
-        versionName = "0.9.0"
+        versionCode = 15
+        versionName = "0.9.1"
     }
 
     signingConfigs {

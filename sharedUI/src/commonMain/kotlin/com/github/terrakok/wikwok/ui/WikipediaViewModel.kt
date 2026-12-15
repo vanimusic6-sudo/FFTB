@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.Json
 import kotlin.time.TimeSource
+import kotlin.random.Random
 
 class WikipediaViewModel(
     private val wikipediaService: WikipediaService,
@@ -30,6 +31,9 @@ class WikipediaViewModel(
     val selectedLanguage = _selectedLanguage.asStateFlow()
     private var request: Job? = null
     private var generation = 0
+    private val discoverySeed = settings.getIntOrNull("fftb_discovery_seed_v1") ?: Random.Default.nextInt().also {
+        settings.putInt("fftb_discovery_seed_v1", it)
+    }
     private var turn = settings.getInt("fftb_catalog_turn", 0).coerceIn(0, 1000000)
     private var visible: WikipediaArticle? = null
     private var visibleSince = TimeSource.Monotonic.markNow()
@@ -45,13 +49,13 @@ class WikipediaViewModel(
         loadMoreArticles()
     }
     private fun restoreFeed(language: Language) {
-        val cached = runCatching { json.decodeFromString<List<WikipediaArticle>>(settings.getString("feed_cache_v4_${language.code}", "[]")) }
+        val cached = runCatching { json.decodeFromString<List<WikipediaArticle>>(settings.getString("feed_cache_v5_${language.code}", "[]")) }
             .getOrDefault(emptyList()).filter { it.language.code == language.code && it.identity !in engine.seenKeys() && it.identity !in historicalOpened && discoveryEligible(it, it.editorial) }
         _uiState.value = WikipediaUiState(articles = cached.take(24))
     }
     private fun cacheFeed() {
         val snapshot = _uiState.value.articles.drop(currentIndex + 1).take(24)
-        val key = "feed_cache_v4_${_selectedLanguage.value.code}"
+        val key = "feed_cache_v5_${_selectedLanguage.value.code}"
         cacheWrite?.cancel()
         cacheWrite = viewModelScope.launch(Dispatchers.Default) {
             delay(250)
@@ -99,7 +103,7 @@ class WikipediaViewModel(
                     val recent = previous.takeLast(9)
                     val candidates = discovery.filter { it.identity !in known && discoveryEligible(it, it.editorial) }.filterNot { a -> previous.takeLast(18).any { nearDuplicate(a, it) } }
                     val personal = related.filter { it.identity !in known && discoveryEligible(it) }.filterNot { a -> previous.takeLast(18).any { nearDuplicate(a, it) } }.take(12)
-                    val fresh = diverseBatch(engine.rank(candidates, likedList.value, recent),
+                    val fresh = diverseBatch(engine.rank(candidates, likedList.value, recent, discoverySeed xor batchTurn),
                         engine.rank(personal, likedList.value, recent), recent, limit)
                     if (fresh.isNotEmpty()) {
                         added += fresh.size
@@ -112,32 +116,39 @@ class WikipediaViewModel(
                     // Independent providers: the first useful results arrive immediately,
                     // even if the main request is slow. Related candidates are only used
                     // after gathering exploration, preserving their per-batch quota.
-                    val results = Channel<Pair<Int, List<WikipediaArticle>>>(4)
+                    val results = Channel<Pair<Int, List<WikipediaArticle>>>(5)
                     val others = sourcesFor(language).filter { it != EducationSource.WIKIPEDIA }
-                    val chosen = others.getOrNull(batchTurn % others.size.coerceAtLeast(1))
+                    val chosen = others.shuffled(Random(discoverySeed xor batchTurn)).firstOrNull()
                     val seed = engine.seed(language, likedList.value, batchTurn)
-                    launch { results.send(0 to safe { wikipediaService.getEditorialArticles(language, batchTurn) }) }
-                    launch { results.send(1 to safe { wikipediaService.getTopicArticles(language, batchTurn) }) }
+                    launch { results.send(0 to safe { wikipediaService.getEditorialArticles(language, batchTurn, discoverySeed) }) }
+                    launch { results.send(1 to safe { wikipediaService.getTopicArticles(language, batchTurn, discoverySeed) }) }
                     launch { results.send(2 to if (chosen != null) safe { wikipediaService.getRandomArticles(12, language, chosen, batchTurn) } else emptyList()) }
                     launch { results.send(3 to if (seed != null) safe { wikipediaService.getRelatedArticles(seed.first, seed.second) } else emptyList()) }
+                    launch { results.send(4 to safe { wikipediaService.getTopicArticles(language, batchTurn + 17, discoverySeed) }) }
                     val discovery = mutableListOf<WikipediaArticle>()
                     var related = emptyList<WikipediaArticle>()
-                    repeat(4) {
+                    repeat(5) {
                         val (kind, items) = results.receive()
                         if (kind == 3) related = items
                         else {
                             discovery += items
                             if (added == 0 && discovery.count { discoveryEligible(it, it.editorial) } >= 4)
-                                publish(discovery, limit = 8)
+                                publish(discovery, limit = 4)
                         }
                     }
                     results.close()
-                    publish(discovery, related, limit = (16 - added).coerceAtLeast(2))
+                    publish(discovery, related, limit = (14 - added).coerceAtLeast(2))
+                    // Expand from a rotating, quality-approved seed instead of exhausting a static list.
+                    if (added < 9) {
+                        val anchor = discovery.filter { it.source.isWiki && discoveryEligible(it, it.editorial) }
+                            .distinctBy { it.identity }.shuffled(Random(discoverySeed xor (batchTurn * 31))).firstOrNull()
+                        if (anchor != null) publish(safe { wikipediaService.getDiscoveryNeighbors(anchor, DiscoveryTopics.topicOffset(batchTurn, discoverySeed) % 72) }, limit = 6)
+                    }
                 }
                 if (added < 8) {
                     val extra = supervisorScope {
-                        val a = async { safe { wikipediaService.getTopicArticles(language, batchTurn + 5) } }
-                        val b = async { safe { wikipediaService.getTopicArticles(language, batchTurn + 9) } }
+                        val a = async { safe { wikipediaService.getTopicArticles(language, batchTurn + 5, discoverySeed) } }
+                        val b = async { safe { wikipediaService.getTopicArticles(language, batchTurn + 9, discoverySeed) } }
                         a.await() + b.await()
                     }
                     publish(extra, limit = 12)

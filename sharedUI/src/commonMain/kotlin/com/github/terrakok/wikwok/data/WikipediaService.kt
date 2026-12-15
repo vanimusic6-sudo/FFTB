@@ -52,7 +52,7 @@ data class WikipediaArticle(
 class WikipediaService {
     private val client: HttpClient = HttpClient {
         install(HttpTimeout) { requestTimeoutMillis = 9000; connectTimeoutMillis = 5000; socketTimeoutMillis = 7000 }
-        defaultRequest { header("Api-User-Agent", "FFTB/0.9.0 (https://github.com/vanimusic6-sudo/FFTB)") }
+        defaultRequest { header("Api-User-Agent", "FFTB/0.9.1 (https://github.com/vanimusic6-sudo/FFTB)") }
     }
     private val educationCatalog = EducationCatalog(client)
     private val cacheLock = Mutex()
@@ -147,18 +147,23 @@ class WikipediaService {
         return if (seed.source.isWiki) candidates(seed.language, generator, seed.source) else emptyList()
     }
 
-    suspend fun getEditorialArticles(language: Language, turn: Int): List<WikipediaArticle> {
-        val titles = DiscoveryTopics.titles(language, turn)
+    suspend fun getEditorialArticles(language: Language, turn: Int, seed: Int = 0): List<WikipediaArticle> {
+        val titles = DiscoveryTopics.titles(language, turn, seed)
         if (titles.isEmpty()) return getRandomArticles(20, language).filter { discoveryEligible(it) }
         return candidates(language, mapOf("titles" to titles.joinToString("|"), "redirects" to 1), EducationSource.WIKIPEDIA)
             .map { it.copy(editorial = true) }.filter { discoveryEligible(it, curated = true) }
     }
 
-    suspend fun getTopicArticles(language: Language, turn: Int): List<WikipediaArticle> {
-        val theme = DiscoveryTopics.theme(language, turn) ?: return getRandomArticles(20, language)
+    suspend fun getTopicArticles(language: Language, turn: Int, seed: Int = 0): List<WikipediaArticle> {
+        val theme = DiscoveryTopics.theme(language, turn, seed) ?: return getRandomArticles(20, language)
         return candidates(language, mapOf("generator" to "search", "gsrsearch" to theme,
-            "gsrnamespace" to 0, "gsrlimit" to 18, "gsroffset" to (turn / 16 % 5) * 18), EducationSource.WIKIPEDIA)
+            "gsrnamespace" to 0, "gsrlimit" to 18, "gsroffset" to DiscoveryTopics.topicOffset(turn, seed)), EducationSource.WIKIPEDIA)
     }
+
+    suspend fun getDiscoveryNeighbors(anchor: WikipediaArticle, offset: Int): List<WikipediaArticle> =
+        if (!anchor.source.isWiki) emptyList() else candidates(anchor.language,
+            mapOf("generator" to "search", "gsrsearch" to ("morelike:" + anchor.title),
+                "gsrnamespace" to 0, "gsrlimit" to 18, "gsroffset" to offset.coerceIn(0, 72)), anchor.source)
 
     suspend fun searchArticles(text: String, language: Language, offset: Int = 0): ArticleSearchPage {
         val term = text.trim().take(160)

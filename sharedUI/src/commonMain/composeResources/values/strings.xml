@@ -36,7 +36,7 @@
     <string name="digest">In brief</string>
     <string name="original_text">Full text</string>
     <string name="read_digest">Read in brief</string>
-    <string name="digest_note">Key sentences from the source, automatically selected. The full text is available in the next tab.</string>
+    <string name="digest_note">Condensed by section, retaining original passages and context. Some details may be omitted; switch to Full text for the complete article.</string>
     <string name="digest_unavailable">A reliable short extract is not available. You can read the original text.</string>
     <string name="digest_fact">Key point %1$d</string>
 </resources>

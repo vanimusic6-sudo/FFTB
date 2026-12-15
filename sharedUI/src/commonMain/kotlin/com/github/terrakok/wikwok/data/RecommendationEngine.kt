@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 internal val WikipediaArticle.identity: String get() = if (source == EducationSource.WIKIPEDIA) "${language.code}:$id" else "${source.name}:${language.code}:${externalId ?: id.toString()}"
 
@@ -78,7 +79,7 @@ internal class RecommendationEngine(private val settings: Settings, private val 
         if (supported.isEmpty()) return null
         return supported[turn % supported.size] to null
     }
-    fun rank(candidates: List<WikipediaArticle>, liked: List<WikipediaArticle>, recent: List<WikipediaArticle>): List<WikipediaArticle> {
+    fun rank(candidates: List<WikipediaArticle>, liked: List<WikipediaArticle>, recent: List<WikipediaArticle>, explorationSeed: Int = 0): List<WikipediaArticle> {
         val likedFeatures = liked.takeLast(30).flatMap(::features).groupingBy { it }.eachCount()
         fun score(article: WikipediaArticle): Float {
             val keys = features(article)
@@ -88,7 +89,9 @@ internal class RecommendationEngine(private val settings: Settings, private val 
             val topic = article.language.code + ":" + topicOf(article)
             val samples = profile.topicSamples[topic] ?: 0
             val affinity = if (samples >= 3 && topicOf(article) != "other") ((profile.topicEvidence[topic] ?: 0f) / (samples + 4)).coerceIn(-.65f, .65f) else 0f
-            return (interest / keys.size.coerceAtLeast(1)).coerceIn(-.65f, .65f) + affinity + quality - overlap * .9f
+            // Stable small exploration bonus changes ordering without promoting rejected items.
+            val novelty = Random(explorationSeed xor article.identity.hashCode()).nextFloat() * .65f
+            return (interest / keys.size.coerceAtLeast(1)).coerceIn(-.65f, .65f) + affinity + quality - overlap * .9f + novelty
         }
         // Ranking only. Diversity is handled once by the batch selector, not
         // twice (the old second pass occasionally pulled the worst item forward).
@@ -135,7 +138,8 @@ internal fun nearDuplicate(a: WikipediaArticle, b: WikipediaArticle): Boolean {
     fun tokens(value: String) = value.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }
         .joinToString("").split(' ').filter { it.length >= 4 && it !in genericTopicWords }.toSet()
     val at = tokens(a.title); val bt = tokens(b.title)
-    if (at.isNotEmpty() && at == bt) return true
+    if (at.isNotEmpty() && at == bt && a.source != b.source) return true
+    if (a.title.equals(b.title, ignoreCase = true) && a.language.code == b.language.code) return true
     val aw = tokens(a.extract.take(900)); val bw = tokens(b.extract.take(900))
     val shared = aw.intersect(bw).size
     return shared >= 8 && shared.toFloat() / minOf(aw.size, bw.size).coerceAtLeast(1) >= .78f

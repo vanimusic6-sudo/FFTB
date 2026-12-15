@@ -1,5 +1,7 @@
 package com.github.terrakok.wikwok.data
 
+import kotlin.random.Random
+
 /** Editorial starting points, not a fixed feed: each batch also searches a rotating
  * subject for new material. These titles are resolved through MediaWiki redirects. */
 internal object DiscoveryTopics {
@@ -54,15 +56,42 @@ internal object DiscoveryTopics {
         "optics physics" to "оптика физика", "evolutionary biology" to "эволюционная биология",
         "materials science" to "материаловедение", "geology" to "геология",
         "mathematical paradox" to "математический парадокс", "history of science" to "история науки",
-        "neuroscience" to "нейробиология", "robotics" to "робототехника"
+        "neuroscience" to "нейробиология", "robotics" to "робототехника",
+        "meteorology atmospheric phenomena" to "атмосферные явления метеорология",
+        "animal sensory systems" to "органы чувств животных", "industrial design inventions" to "промышленный дизайн изобретения",
+        "history of medicine discoveries" to "история медицины открытия", "astronomical observations" to "астрономические наблюдения",
+        "unusual chemical compounds" to "необычные химические соединения", "paleontology fossils" to "палеонтология ископаемые",
+        "human cognition memory" to "когнитивная психология память", "architecture engineering" to "архитектура инженерия",
+        "ancient languages writing systems" to "древние языки письменность", "marine ecosystems" to "морские экосистемы",
+        "sound acoustics" to "звук акустика", "renewable energy technology" to "возобновляемая энергетика технологии",
+        "planetary geology" to "планетология геология", "insect behaviour" to "поведение насекомых",
+        "cryptography information security" to "криптография история", "mathematics geometry" to "математика геометрия",
+        "human physiology" to "физиология человека", "archaeological discoveries" to "археологические открытия",
+        "scientific instruments" to "научные приборы", "optical phenomena" to "оптические явления",
+        "microbiology symbiosis" to "микробиология симбиоз", "transport engineering history" to "история транспорта инженерия",
+        "music acoustics instruments" to "музыкальные инструменты акустика", "earth science minerals" to "минералогия науки о Земле",
+        "climate science ice ages" to "климатология ледниковые периоды", "mathematical logic" to "математическая логика",
+        "ecology adaptation" to "экология адаптация", "human visual perception" to "зрительное восприятие",
+        "materials engineering alloys" to "сплавы материаловедение"
     )
-    fun titles(language: Language, turn: Int): List<String> {
+    // Installation-specific shuffled decks; walk through the deck without
+    // repeating a seed until a complete cycle. A new cycle uses a new order.
+    fun titles(language: Language, turn: Int, seed: Int = 0): List<String> {
         if (language.code !in setOf("en", "ru")) return emptyList()
-        val start = ((turn % pairs.size) * 11) % pairs.size
-        return (0 until 14).map { pairs[(start + it) % pairs.size] }.map { if (language.code == "ru") it.second else it.first }
+        val batch = 10
+        val batches = (pairs.size + batch - 1) / batch
+        val cycle = turn / batches
+        val deck = pairs.shuffled(Random(seed xor (cycle * 1009)))
+        return deck.drop((turn % batches) * batch).take(batch)
+            .map { if (language.code == "ru") it.second else it.first }
     }
-    fun theme(language: Language, turn: Int): String? =
-        themes[turn % themes.size].let { if (language.code == "ru") it.second else if (language.code == "en") it.first else null }
+    fun theme(language: Language, turn: Int, seed: Int = 0): String? {
+        val cycle = turn / themes.size
+        val theme = themes.shuffled(Random(seed xor (cycle * 7919)))[turn % themes.size]
+        return if (language.code == "ru") theme.second else if (language.code == "en") theme.first else null
+    }
+    fun topicOffset(turn: Int, seed: Int): Int = Random(seed xor (turn * 104729)).nextInt(0, 6) * 18
+
 }
 
 private val lowValueTitle = Regex(
@@ -106,4 +135,4 @@ internal fun editorialScore(a: WikipediaArticle): Float =
         (a.extract.length.coerceAtMost(700) / 700f) * .55f +
         (a.pageLength.coerceIn(0, 35000) / 35000f) * .30f +
         (if (a.thumbnailWidth != null && a.thumbnailWidth >= 500) .25f else 0f) +
-        (if (a.editorial) 1.4f else 0f)
+        (if (a.editorial) .35f else 0f)
