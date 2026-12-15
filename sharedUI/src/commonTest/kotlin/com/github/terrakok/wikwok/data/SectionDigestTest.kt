@@ -23,7 +23,7 @@ class SectionDigestTest {
     }
 
     @Test fun shortensSingleDefinitionWithManyAliases() {
-        val source = "Полярное сияние, северное сияние (aurora borealis), южное сияние (aurora australis), аврора (aurora), устар. «па́зори», описательно, зорники, сполохи, столбы — атмосферное оптическое явление, свечение верхних слоёв атмосфер планет, возникающее вследствие взаимодействия магнитосферы планеты с заряженными частицами солнечного ветра."
+        val source = "Полярное сияние, северное сияние (aurora borealis), южное сияние (aurora australis), аврора (aurora), устар. «па́зори», описательно, зорники, сполохи, столбы́— атмосферное оптическое явление, свечение верхних слоёв атмосфер планет, возникающее вследствие взаимодействия магнитосферы планеты с заряженными частицами солнечного ветра."
         val output = SectionDigest.summarize(source, "Полярное сияние").single().paragraphs.joinToString(" ")
         assertTrue(output.length < source.length)
         assertTrue(output.startsWith("Полярное сияние —"))
@@ -35,6 +35,18 @@ class SectionDigestTest {
     @Test fun keepsParentheticalFactsAndNumbers() {
         val source = "The temperature was 3.14 K (measured in 2020). It may not apply at higher pressures."
         assertEquals(source, SectionDigest.summarize(source).single().paragraphs.joinToString(" "))
+    }
+
+    @Test fun similarWordsDoNotMakeClaimsEquivalent() {
+        val first = "Pressure increases temperature in the confined gas."
+        val second = "Temperature increases pressure in the confined gas."
+        val result = SectionDigest.summarize("$first $second").single().paragraphs.joinToString(" ")
+        assertEquals("$first $second", result)
+    }
+
+    @Test fun ordinaryEntityListsAreNotAliases() {
+        val source = "Углерод, азот, кислород — химические элементы."
+        assertEquals(source, SentencePolisher.polish(source, "Углерод", true))
     }
 
     @Test fun noSentenceCutForUnpunctuatedData() {

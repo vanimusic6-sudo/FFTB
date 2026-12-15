@@ -7,7 +7,7 @@ package com.github.terrakok.wikwok.data
  */
 internal object SentencePolisher {
     private val space = Regex("\\s+")
-    private val aliases = Regex("\\s+[—–]\\s*")
+    private val aliases = Regex("\\s*[—–]\\s+")
     private val protectedAlias = Regex("(\\d|\\bnot\\b|\\bonly\\b|\\bexcept\\b|\\bне\\s|\\bлишь\\b|\\bтолько\\b|\\bкроме\\b|\\bесли\\b)", RegexOption.IGNORE_CASE)
     private val introductoryAlias = Regex("^(?:также|или|устар\\.|описательно|разг\\.|лат\\.|англ\\.)\\s*", RegexOption.IGNORE_CASE)
     private val aliasCharacters = Regex("^[\\p{L}\\p{M}\\s.,«»\"'()\\-–]+$")
@@ -25,6 +25,7 @@ internal object SentencePolisher {
         // Reject prose, names of years and definitions mistaken for aliases.
         val rest = prefix.substringAfter(',', "")
         if (rest.isBlank() || rest.count { it == ',' } < 1) return text
+        if (!rest.contains('(') && !Regex("(?:устар\\.|также|иначе|разг\\.|описательно|лат\\.|англ\\.)", RegexOption.IGNORE_CASE).containsMatchIn(rest)) return text
         val names = rest.split(',').filterNot { it.trim().equals("описательно", true) }.map { introductoryAlias.replace(it.trim(), "") }
         if (names.any { it.isBlank() || !aliasCharacters.matches(it) || it.length > 65 ||
             it.substringBefore('(').trim().split(' ').count { w -> w.isNotBlank() } > 5 }) return text
@@ -40,10 +41,6 @@ internal object SentencePolisher {
         "посредством" to "с помощью",
         "путём использования" to "с помощью",
         "путем использования" to "с помощью",
-        "в большинстве случаев" to "обычно",
-        "в настоящее время" to "сейчас",
-        "на сегодняшний день" to "сейчас",
-        "с целью" to "для",
         "due to the fact that" to "because",
         "in order to" to "to",
         "by means of" to "using",
